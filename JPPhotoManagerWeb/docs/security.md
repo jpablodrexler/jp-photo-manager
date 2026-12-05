@@ -260,7 +260,7 @@ Navigate to **Sessions** in the navigation bar (or `/profile/sessions`) to view 
 
 ## Security review checks
 
-What the `security-reviewer` skill checks in this project, on top of its generic checklist. The section numbers (§N) are the ones the review reports cite, so they stay stable.
+What the `security-reviewer` skill checks in this project, on top of its generic checklist. The section numbers (§N) are the ones the review reports cite, so they stay stable (there is no §8 or §9 here: the skill uses those numbers for its report format and fix workflow). Every review also covers the [OWASP Top 10](#10-owasp-top-10) (§10) and [OWASP ASVS](#11-owasp-asvs) (§11).
 
 ### 1. Dependency Vulnerabilities
 
@@ -568,18 +568,61 @@ endpoints exist).
 | Decompression bomb | Image decoded without dimension check before allocating pixel buffer |
 | User-supplied filename on disk | `fileName` used directly in `Files.write(Paths.get(dir, fileName))` without sanitisation |
 
+### 10. OWASP Top 10
+
+Applies to every review. For each category the change touches, check it and cite it in the finding (for example `A01:2025`). Severity follows the legend in the skill and the project rules above, not the category's rank. The edition used is [OWASP Top 10:2025](https://top10.owasp.org/2025); when a newer one is published, update this table.
+
+| Category | What to check in this project | See also |
+| --- | --- | --- |
+| A01 Broken Access Control | `SecurityFilterChain` rule order and the `anyRequest` fallback, admin-only endpoints, ownership checks on ids from the request (sessions, assets), path containment in file operations, any server-side request to a user-supplied URL (SSRF) | §2.1, §4.2 |
+| A02 Security Misconfiguration | Actuator and Swagger exposure, CORS, security response headers, cookie flags, default credentials, Docker Compose and Kubernetes settings (ports, container user, mounts) | §4.1, §4.2, §6.3 |
+| A03 Software Supply Chain Failures | Maven and npm audits, new dependencies, lockfile changes, base image tags, third-party GitHub Actions | §1 |
+| A04 Cryptographic Failures | BCrypt work factor, JWT secret length and source, TLS and the `Secure` cookie flag, no hand-rolled cryptography | §3.3, §4.1, §4.3 |
+| A05 Injection | JPQL and native queries, process execution, file names, log injection, `[innerHTML]` and `bypassSecurityTrust*` | §5, §6.2 |
+| A06 Insecure Design | Rules enforced only in the UI that must hold against a direct API call, unbounded uploads, scans or conversions a user can trigger, rate limits | §2.3 |
+| A07 Authentication Failures | The default admin password, password rules, brute-force protection on login, refresh-token rotation and revocation, logout | §4 |
+| A08 Software or Data Integrity Failures | Deserialization of Kafka messages and uploaded or imported data, file content validated by more than its extension | §2.2 |
+| A09 Security Logging and Alerting Failures | Authentication and authorization failures are logged with the request id, and no secret or token reaches a log | §3.1 |
+| A10 Mishandling of Exceptional Conditions | No failing open in filters or checks, no internal detail in error responses, resources released and partial file operations handled on failure | §3.1, §3.2 |
+
+### 11. OWASP ASVS
+
+The reference is [ASVS 5.0.0](https://asvs.owasp.org/), **Level 2**. For a scoped review, check the requirements of the chapters that match what changed; for a full sweep, check every applicable chapter. Read the requirement text from the [5.0.0 release](https://github.com/OWASP/ASVS/tree/v5.0.0/5.0/en) before citing it, and cite it with the version (for example `v5.0.0-6.2.1`). Never cite an ID or its level from memory; if the text cannot be read, say in the report that the ASVS check was not done.
+
+| Chapter | Applies when the change touches |
+| --- | --- |
+| V1 Encoding and Sanitization | templates, queries, process execution, exports |
+| V2 Validation and Business Logic | request DTOs, validation, database constraints, batch operations |
+| V3 Web Frontend Security | browser storage, cookies, security headers, external resources |
+| V4 API and Web Service | controllers, request handling, SSE endpoints |
+| V5 File Handling | uploads, downloads, thumbnails, catalog, sync and convert operations |
+| V6 Authentication | login, password rules and storage, user administration |
+| V7 Session Management | refresh tokens, session listing and revocation, logout, expiry |
+| V8 Authorization | `SecurityConfig`, method security, ownership checks, guards |
+| V9 Self-contained Tokens | JWT generation and validation |
+| V11 Cryptography | secrets, hashing, signing |
+| V12 Secure Communication | TLS, connections to the database, Kafka and any external service |
+| V13 Configuration | `application*.yml`, environment variables, Docker, Kubernetes, CI |
+| V14 Data Protection | photo metadata, file paths, caching, logs |
+| V15 Secure Coding and Architecture | dependencies, trust boundaries, concurrency |
+| V16 Security Logging and Error Handling | exception handlers, logging, MDC |
+
+V10 (OAuth and OIDC) and V17 (WebRTC) do not apply while the app uses neither.
+
+Mark a requirement that depends on how the app is deployed (for example TLS terminating in front of it) as **not verifiable from the repo** instead of passed or failed, unless the repo's deployment files settle it. A deviation that this doc or an ADR already records as deliberate is noted once with its reference, not raised as a new finding.
+
 ### Full-codebase sweep layers
 
 | Layer key               | Report suffix            | Directory scope                                                                                                                                            | Primary checklist sections                                    |
 | ------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Backend domain           | `backend-domain`          | `backend/.../domain/**`                                                                                                                                   | §3.3 (low surface — pure POJOs/interfaces, few findings expected) |
-| Backend application      | `backend-application`     | `backend/.../application/usecase/**`, `application/exception/**`                                                                                          | §3.1, §3.2 (custom exceptions), §3.3, §4.3                      |
-| Backend api               | `backend-api`              | `backend/.../infrastructure/web/**` (controllers, DTOs, exception handlers, filters)                                                                      | §2.1 (endpoints returning file contents), §3.2, §3.3, §4.1, §6.3 (`@CrossOrigin` on controllers) |
-| Backend infrastructure   | `backend-infrastructure`  | `backend/.../infrastructure/persistence/**`, `infrastructure/service/**`, `infrastructure/kafka/**`, `infrastructure/batch/**`, `infrastructure/config/**`, `infrastructure/adapter/**` | §2 (full), §3.3, §4.2, §4.3 (encoder bean), §5.1, §5.2, §6.3 (`AppConfig`) |
-| Frontend core             | `frontend-core`            | `frontend/src/app/core/**`                                                                                                                                | §6.1                                                             |
-| Frontend features         | `frontend-features`        | `frontend/src/app/features/**`                                                                                                                            | §6.1, §6.2                                                       |
-| Frontend shared           | `frontend-shared`          | `frontend/src/app/shared/**`                                                                                                                              | §6.2                                                             |
-| Cross-cutting             | `cross-cutting`            | Both sub-projects; no single directory                                                                                                                    | §1 (dependency vulnerabilities — `pom.xml`/`package.json` are project-wide, not per-layer), §7, any finding whose root cause spans two layers at once (e.g. JWT-in-URL: a backend controller emitting the URL and a frontend `EventSource` consuming it) |
+| Backend domain           | `backend-domain`          | `backend/.../domain/**`                                                                                                                                   | §3.3 (low surface — pure POJOs/interfaces, few findings expected), §10, §11 |
+| Backend application      | `backend-application`     | `backend/.../application/usecase/**`, `application/exception/**`                                                                                          | §3.1, §3.2 (custom exceptions), §3.3, §4.3, §10, §11 |
+| Backend api               | `backend-api`              | `backend/.../infrastructure/web/**` (controllers, DTOs, exception handlers, filters)                                                                      | §2.1 (endpoints returning file contents), §3.2, §3.3, §4.1, §6.3 (`@CrossOrigin` on controllers), §10, §11 |
+| Backend infrastructure   | `backend-infrastructure`  | `backend/.../infrastructure/persistence/**`, `infrastructure/service/**`, `infrastructure/kafka/**`, `infrastructure/batch/**`, `infrastructure/config/**`, `infrastructure/adapter/**` | §2 (full), §3.3, §4.2, §4.3 (encoder bean), §5.1, §5.2, §6.3 (`AppConfig`), §10, §11 |
+| Frontend core             | `frontend-core`            | `frontend/src/app/core/**`                                                                                                                                | §6.1, §10, §11 |
+| Frontend features         | `frontend-features`        | `frontend/src/app/features/**`                                                                                                                            | §6.1, §6.2, §10, §11 |
+| Frontend shared           | `frontend-shared`          | `frontend/src/app/shared/**`                                                                                                                              | §6.2, §10, §11 |
+| Cross-cutting             | `cross-cutting`            | Both sub-projects; no single directory                                                                                                                    | §1 (dependency vulnerabilities — `pom.xml`/`package.json` are project-wide, not per-layer), §7, any finding whose root cause spans two layers at once (e.g. JWT-in-URL: a backend controller emitting the URL and a frontend `EventSource` consuming it), §10, §11 |
 
 If only the backend (or only the frontend) is in scope, skip the layers that
 don't apply — e.g. a "review the whole backend's security" request produces
