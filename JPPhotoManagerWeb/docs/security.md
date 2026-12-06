@@ -572,6 +572,8 @@ endpoints exist).
 
 Applies to every review. For each category the change touches, check it and cite it in the finding (for example `A01:2025`). Severity follows the legend in the skill and the project rules above, not the category's rank. The edition used is [OWASP Top 10:2025](https://top10.owasp.org/2025); when a newer one is published, update this table.
 
+The category descriptions are cached locally like the ASVS text: read `JPPhotoManagerWeb/docs/reference-cache/owasp-top10-2025.md` (the edition is part of the filename). If it is missing, download the ten category pages (A01–A10) of the edition named above from [top10.owasp.org/2025](https://top10.owasp.org/2025) (or the matching folder of the `OWASP/Top10` GitHub repository, `2025/docs/en/A01_2025-*.md` to `A10_2025-*.md`), concatenate them in order into that file, and put the source URL and download date on its first line. If the edition cannot be read, say so in the report instead of citing categories from memory. See [Reference text cache](#reference-text-cache).
+
 | Category | What to check in this project | See also |
 | --- | --- | --- |
 | A01 Broken Access Control | `SecurityFilterChain` rule order and the `anyRequest` fallback, admin-only endpoints, ownership checks on ids from the request (sessions, assets), path containment in file operations, any server-side request to a user-supplied URL (SSRF) | §2.1, §4.2 |
@@ -588,6 +590,14 @@ Applies to every review. For each category the change touches, check it and cite
 ### 11. OWASP ASVS
 
 The reference is [ASVS 5.0.0](https://asvs.owasp.org/), **Level 2**. For a scoped review, check the requirements of the chapters that match what changed; for a full sweep, check every applicable chapter. Read the requirement text from the [5.0.0 release](https://github.com/OWASP/ASVS/tree/v5.0.0/5.0/en) before citing it, and cite it with the version (for example `v5.0.0-6.2.1`). Never cite an ID or its level from memory; if the text cannot be read, say in the report that the ASVS check was not done.
+
+#### Getting the requirement text (local cache)
+
+The text is cached in a gitignored file so each review reads it locally instead of downloading it again. See [Reference text cache](#reference-text-cache) for the shared rules; for ASVS:
+
+- **Cache file:** `JPPhotoManagerWeb/docs/reference-cache/owasp-asvs-v5.0.0.md` — the version is part of the filename, taken from the version named in this section.
+- **Source:** the [5.0.0 release](https://github.com/OWASP/ASVS/tree/v5.0.0/5.0/en) on GitHub (the `v5.0.0` tag, folder `5.0/en`, one markdown file per chapter). If the file is missing, download every chapter file from that tag (raw URLs of the form `https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/<file>.md`; list the folder with `https://api.github.com/repos/OWASP/ASVS/contents/5.0/en?ref=v5.0.0`; the chapter files are `0x10-V1-…` to `0x26-V17-…`) and concatenate them in chapter order into the cache file, with a first line recording the source URL, tag and download date.
+- **New versions:** compare the version in this section with the [latest release](https://github.com/OWASP/ASVS/releases/latest). If a newer one exists, say so in the report as a suggestion to update this section; do not switch versions silently. Once this section names a new version, no cache file with that version in its name exists, so the next review downloads it. Old version files may be deleted.
 
 | Chapter | Applies when the change touches |
 | --- | --- |
@@ -610,6 +620,15 @@ The reference is [ASVS 5.0.0](https://asvs.owasp.org/), **Level 2**. For a scope
 V10 (OAuth and OIDC) and V17 (WebRTC) do not apply while the app uses neither.
 
 Mark a requirement that depends on how the app is deployed (for example TLS terminating in front of it) as **not verifiable from the repo** instead of passed or failed, unless the repo's deployment files settle it. A deviation that this doc or an ADR already records as deliberate is noted once with its reference, not raised as a new finding.
+
+### Reference text cache
+
+The OWASP Top 10 and ASVS texts are downloaded once into `JPPhotoManagerWeb/docs/reference-cache/` (gitignored, never committed) and reused by later reviews:
+
+- The filename always carries the version or edition (`owasp-asvs-v5.0.0.md`, `owasp-top10-2025.md`). A review reads the file whose name matches the version this doc names; if it does not exist, it downloads the text as described in §10/§11 and writes it there. Changing the version in this doc therefore triggers a fresh download without any other step.
+- Create `JPPhotoManagerWeb/docs/reference-cache/` if it does not exist. Do not edit a cached file by hand: delete it and let the next review download it again.
+- The agent running a full sweep downloads the file **once, before** dispatching the per-layer subagents, and gives each subagent the path to read. Subagents read the cache and do not download it themselves. If the download is not possible (no network access), the sweep proceeds and every report states that the Top 10 or ASVS check was not done.
+- The cache holds third-party text for local use only.
 
 ### Full-codebase sweep layers
 
