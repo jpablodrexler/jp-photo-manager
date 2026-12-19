@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JP Photo Manager — Vistas C4</title>
+<style>
+  :root { --bg:#f6f8fa; --fg:#1f2328; --muted:#59636e; --card:#fff; --line:#d1d9e0; --accent:#1168bd; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d1117; --fg:#e6edf3; --muted:#9198a1; --card:#161b22; --line:#30363d; --accent:#58a6ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header, main { max-width:1180px; margin:0 auto; padding:0 20px; }
+  header { padding-top:36px; }
+  h1 { margin:0 0 6px; font-size:2rem; }
+  h2 { margin:0 0 4px; font-size:1.4rem; }
+  p.lead { color:var(--muted); margin:0 0 18px; max-width:80ch; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 8px; position:sticky; top:0; background:var(--bg); padding:8px 0; z-index:5; }
+  nav a { border:1px solid var(--line); background:var(--card); color:var(--fg); text-decoration:none; padding:6px 12px; border-radius:999px; font-size:.9rem; }
+  nav a:hover { border-color:var(--accent); color:var(--accent); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin:22px 0; }
+  .meta { color:var(--muted); font-size:.9rem; margin:0 0 14px; }
+  .scroll { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--bg); }
+  svg.c4 { display:block; min-width:760px; width:100%; height:auto; font-family:system-ui,sans-serif; }
+  svg.c4 .edge { stroke:#707070; stroke-width:1.6; fill:none; }
+  svg.c4 .elabel { font-size:11px; fill:#333; text-anchor:middle; }
+  svg.c4 .elabel-bg { fill:#fff; opacity:.92; }
+  @media (prefers-color-scheme: dark) { svg.c4 .elabel { fill:#222; } }
+  svg.c4 .boundary { fill:none; stroke:#888; stroke-width:1.5; stroke-dasharray:7 5; }
+  svg.c4 .btitle { font-size:13px; fill:#666; font-weight:600; }
+  svg.c4 .nt { font-size:14px; font-weight:700; text-anchor:middle; }
+  svg.c4 .nk { font-size:11px; font-style:italic; text-anchor:middle; opacity:.9; }
+  svg.c4 .nd { font-size:11.5px; text-anchor:middle; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; margin:12px 0 0; font-size:.85rem; color:var(--muted); }
+  .legend i { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-right:6px; }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; margin-top:14px; }
+  th, td { text-align:left; border-bottom:1px solid var(--line); padding:8px 10px; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code { background:rgba(127,127,127,.15); padding:1px 5px; border-radius:4px; font-size:.88em; }
+  ul { padding-left:20px; }
+  footer { max-width:1180px; margin:0 auto; padding:0 20px 40px; color:var(--muted); font-size:.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>JP Photo Manager — Vistas C4</h1>
+  <p class="lead">Modelo C4 (Contexto, Contenedores, Componentes y Código) de JP Photo Manager. El foco es <strong>JPPhotoManagerWeb</strong> (SPA Angular 19 + API Spring Boot 3 con arquitectura hexagonal, PostgreSQL, MongoDB, Redis y Kafka); la aplicación de escritorio WPF original aparece como sistema hermano en el contexto.</p>
+  <nav>
+    <a href="#l1">1 · Contexto</a>
+    <a href="#l2">2 · Contenedores</a>
+    <a href="#l3">3 · Componentes</a>
+    <a href="#l4">4 · Código</a>
+    <a href="#flows">Flujos clave</a>
+  </nav>
+</header>
+
+<main>
+<section id="l1">
+  <h2>Nivel 1 — Diagrama de contexto</h2>
+  <p class="meta">Quién usa el sistema y con qué sistemas externos se relaciona.</p>
+  <div class="scroll"><svg class="c4" id="d1"></svg></div>
+  <div class="legend">
+    <span><i style="background:#08427b"></i>Persona</span>
+    <span><i style="background:#1168bd"></i>Sistema (en alcance)</span>
+    <span><i style="background:#8a8a8a"></i>Sistema externo</span>
+  </div>
+  <table>
+    <tr><th>Elemento</th><th>Descripción</th></tr>
+    <tr><td>Usuario / administrador</td><td>Navega la galería, álbumes, duplicados y papelera; los administradores además lanzan catalogación, sincronización y conversión, y gestionan usuarios.</td></tr>
+    <tr><td>JP Photo Manager Web</td><td>Catálogo de fotos y audio: escaneo de carpetas, miniaturas, hashes SHA-256, EXIF, duplicados, sincronización y conversión PNG→JPEG, con progreso en vivo por SSE.</td></tr>
+    <tr><td>JP Photo Manager Desktop</td><td>Aplicación WPF para Windows (.NET 8, SQLite/EF Core), predecesora de la versión web; sistema independiente, sin integración en tiempo de ejecución.</td></tr>
+    <tr><td>Sistema de archivos del host</td><td>Carpetas de imágenes (montadas en solo lectura/escritura según el despliegue) y directorio de miniaturas.</td></tr>
+    <tr><td>Nominatim (OpenStreetMap)</td><td>Geocodificación inversa de las coordenadas GPS del EXIF.</td></tr>
+    <tr><td>GitHub</td><td>Repositorio, GitHub Actions (<code>test.yml</code>, <code>web-test.yml</code>, <code>web-release.yml</code>, <code>release.yaml</code>) y releases que el desktop consulta para avisar de actualizaciones.</td></tr>
+  </table>
+</section>
+
+<section id="l2">
+  <h2>Nivel 2 — Diagrama de contenedores (JPPhotoManagerWeb)</h2>
+  <p class="meta">Se despliega con Docker Compose o con los manifiestos de <code>k8s/</code>.</p>
+  <div class="scroll"><svg class="c4" id="d2"></svg></div>
+  <div class="legend">
+    <span><i style="background:#438dd5"></i>Contenedor</span>
+    <span><i style="background:#2f6aa3"></i>Almacén de datos / mensajería</span>
+    <span><i style="background:#8a8a8a"></i>Externo</span>
+  </div>
+  <table>
+    <tr><th>Contenedor</th><th>Tecnología</th><th>Responsabilidad</th></tr>
+    <tr><td>Angular SPA</td><td>Angular 19, Angular Material, ngx-charts, <code>idb</code>, Service Worker (PWA)</td><td>UI de galería, álbumes, sincronización, conversión, duplicados, papelera, analítica y reproductor de audio; cola offline en IndexedDB.</td></tr>
+    <tr><td>Frontend (nginx)</td><td>nginx, imagen <code>photomanager-frontend</code></td><td>Sirve el build estático y hace de reverse proxy de <code>/api/</code> al backend (timeouts de 300 s para SSE).</td></tr>
+    <tr><td>Backend API</td><td>Java 21, Spring Boot 3.4, Spring Security, Spring Batch, MapStruct</td><td>REST (15 controllers, JWT en cookie HttpOnly + refresh token), SSE, job de catalogación, rate limiting (Bucket4j), métricas Actuator.</td></tr>
+    <tr><td>PostgreSQL 18</td><td>JPA/Hibernate, Flyway</td><td>Datos relacionales: assets, carpetas, EXIF, álbumes, tags, usuarios, metadatos de Spring Batch.</td></tr>
+    <tr><td>MongoDB 8</td><td>Spring Data MongoDB</td><td>Colección <code>asset_audit_log</code> (auditoría).</td></tr>
+    <tr><td>Redis 7</td><td>Lettuce, LRU 256 MB</td><td>Caché de miniaturas y de consultas, espejo de refresh tokens, buckets de rate limit.</td></tr>
+    <tr><td>Apache Kafka 3.9</td><td>KRaft, un broker</td><td>Topics <code>job.catalog.progress</code>, <code>job.sync.progress</code>, <code>job.convert.progress</code>, <code>asset.cataloged</code>, <code>asset.deleted</code> (más los del pipeline de subida).</td></tr>
+    <tr><td>Volúmenes de archivos</td><td>Bind mounts / PVC</td><td>Imágenes catalogadas (<code>/catalog</code>, <code>/catalog2</code>, <code>/catalog3</code>) y miniaturas (<code>/thumbnails</code>).</td></tr>
+    <tr><td>Prometheus + Grafana</td><td>Prometheus, Grafana (provisioning en <code>grafana/</code>)</td><td>Recolección y dashboards de métricas del backend.</td></tr>
+  </table>
+</section>
+
+<section id="l3">
+  <h2>Nivel 3 — Diagramas de componentes</h2>
+
+  <h3>3a · Backend API (arquitectura hexagonal)</h3>
+  <p class="meta">Flujo de dependencias: <code>infrastructure/web → application/usecase → domain ← infrastructure/persistence | service</code>. El dominio no importa Spring ni JPA.</p>
+  <div class="scroll"><svg class="c4" id="d3a"></svg></div>
+  <div class="legend">
+    <span><i style="background:#85bbf0"></i>Adaptador / aplicación</span>
+    <span><i style="background:#5a9fd8"></i>Dominio</span>
+    <span><i style="background:#8a8a8a"></i>Externo</span>
+  </div>
+  <table>
+    <tr><th>Componente</th><th>Paquete</th><th>Responsabilidad</th></tr>
+    <tr><td>Controllers</td><td><code>infrastructure/web/controller</code></td><td>15 <code>@RestController</code> delgados (Asset, Album, Folder, Sync, Convert, Auth, Tag, Analytics, RecycleBin, Media, …); delegan en puertos de entrada y convierten DTO con MapStruct.</td></tr>
+    <tr><td>Filtros y manejo de errores</td><td><code>infrastructure/web/filter</code>, <code>exception</code></td><td><code>JwtAuthenticationFilter</code>, <code>RateLimitFilter</code>, <code>RequestCorrelationFilter</code> (MDC + <code>X-Request-ID</code>) y <code>GlobalExceptionHandler</code>.</td></tr>
+    <tr><td>Puertos de entrada</td><td><code>domain/port/in</code></td><td>Una interfaz por caso de uso, agrupadas por subdominio (asset, album, catalog, sync, convert, auth, …).</td></tr>
+    <tr><td>Casos de uso</td><td><code>application/usecase</code></td><td>Implementaciones <code>@Service @Transactional</code>; solo inyectan puertos de salida.</td></tr>
+    <tr><td>Puertos de salida y modelo</td><td><code>domain/port/out</code>, <code>domain/model</code></td><td>Interfaces <code>XxxRepository</code> y <code>XxxPort</code>, POJOs de dominio puros y enums.</td></tr>
+    <tr><td>Adaptadores de persistencia</td><td><code>infrastructure/persistence</code></td><td><code>XxxRepositoryImpl</code> sobre Spring Data JPA, entidades, mappers MapStruct, <code>MongoAuditLogRepository</code>, <code>RedisRefreshTokenStore</code>.</td></tr>
+    <tr><td>Adaptadores de servicio</td><td><code>infrastructure/service</code></td><td><code>StorageServiceAdapter</code> (E/S, miniaturas, EXIF, SHA-256), <code>ThumbnailStorageServiceAdapter</code> (con caché Redis), <code>JwtTokenServiceAdapter</code>, <code>CatalogScheduler</code>, geocodificación.</td></tr>
+    <tr><td>Job de catalogación</td><td><code>infrastructure/batch</code></td><td>Job Spring Batch particionado por carpeta (reader → processor → writer).</td></tr>
+    <tr><td>Mensajería</td><td><code>infrastructure/kafka</code></td><td><code>KafkaProgressListener</code> (puente a SSE), <code>AuditLogKafkaListener</code>, <code>AssetSearchCacheInvalidationListener</code>, procesadores del pipeline de subida.</td></tr>
+  </table>
+
+  <h3 style="margin-top:28px">3b · Angular SPA</h3>
+  <div class="scroll"><svg class="c4" id="d3b"></svg></div>
+  <table>
+    <tr><th>Componente</th><th>Ubicación</th><th>Responsabilidad</th></tr>
+    <tr><td>App shell y rutas</td><td><code>app.component.ts</code>, <code>app.routes.ts</code></td><td>Layout, navegación y carga lazy de features.</td></tr>
+    <tr><td>Guards e interceptores</td><td><code>core/guards</code>, <code>core/interceptors</code>, <code>core/error-handler</code></td><td><code>auth.guard</code>; <code>auth.interceptor</code> (cookies/refresh); manejo global de errores.</td></tr>
+    <tr><td>Features</td><td><code>features/*</code></td><td>gallery, albums, folder-nav, sync, convert, duplicates, recycle-bin, analytics, audio-player, home, profile, admin, auth.</td></tr>
+    <tr><td>Servicios core</td><td><code>core/services</code></td><td>Un servicio HTTP por recurso (asset, album, folder, sync, convert, tag, analytics, …), más theme, media-player y <code>background-sync</code>.</td></tr>
+    <tr><td>Shared</td><td><code>shared/components</code>, <code>shared/pipes</code></td><td>Componentes y pipes reutilizables.</td></tr>
+  </table>
+</section>
+
+<section id="l4">
+  <h2>Nivel 4 — Código: pipeline de catalogación</h2>
+  <p class="meta">Spring Batch hace el trabajo y persiste en PostgreSQL; Kafka solo difunde después (<code>safeSend()</code> captura los fallos de publicación para no revertir un asset ya guardado).</p>
+  <div class="scroll"><svg class="c4" id="d4"></svg></div>
+  <table>
+    <tr><th>Clase</th><th>Rol</th></tr>
+    <tr><td><code>CatalogScheduler</code></td><td>Lanza <code>executeCatalogRun()</code> al arrancar y cada <code>photomanager.catalog-cooldown-minutes</code> (2 por defecto).</td></tr>
+    <tr><td><code>CatalogAssetsUseCaseImpl</code></td><td>Implementa <code>CatalogAssetsUseCase</code>; lanza el job con <code>JobLauncher</code> y devuelve sin esperarlo.</td></tr>
+    <tr><td><code>CatalogJobConfig</code>, <code>CatalogFolderPartitioner</code></td><td>Define el job y crea una partición por carpeta raíz; <code>catalogWorkerStep</code> corre en paralelo (grid-size 4 por defecto).</td></tr>
+    <tr><td><code>CatalogFileItemReader</code> → <code>CatalogAssetItemProcessor</code> → <code>CatalogAssetItemWriter</code></td><td>Lee archivos, calcula hash/miniatura/EXIF/audio y guarda <code>Asset</code>, <code>AssetExif</code>, <code>AssetAudio</code>; el writer publica <code>asset.cataloged</code> y <code>asset.deleted</code>.</td></tr>
+    <tr><td><code>CatalogItemWriteListener</code></td><td><code>afterJob()</code>: poda carpetas borradas, totaliza y publica el mensaje <code>done</code> en <code>job.catalog.progress</code>.</td></tr>
+    <tr><td><code>KafkaProgressListener</code>, <code>AuditLogKafkaListener</code>, <code>AssetSearchCacheInvalidationListener</code></td><td>Consumidores independientes: SSE al navegador, auditoría en MongoDB y evicción de la caché Redis de la carpeta.</td></tr>
+  </table>
+</section>
+
+<section id="flows">
+  <h2>Flujos clave</h2>
+  <table>
+    <tr><th>Flujo</th><th>Recorrido</th></tr>
+    <tr><td>Autenticación</td><td>Login → <code>AuthController</code> → JWT en cookie HttpOnly (<code>SameSite=Strict</code>) y <code>refreshToken</code> aparte (espejado en Redis); <code>JwtAuthenticationFilter</code> valida cada petición.</td></tr>
+    <tr><td>Catalogación</td><td><code>CatalogScheduler</code> o <code>GET /api/assets/catalog</code> (SSE) → caso de uso → job Spring Batch → PostgreSQL; eventos a Kafka → SSE, auditoría y caché.</td></tr>
+    <tr><td>Miniaturas</td><td>Generadas durante la catalogación (200×150 px), guardadas en disco y servidas con caché L2 en Redis.</td></tr>
+    <tr><td>Sincronización y conversión</td><td><code>SyncController</code>/<code>ConvertController</code> → casos de uso → E/S en volúmenes; progreso por <code>job.sync.progress</code>/<code>job.convert.progress</code> → SSE.</td></tr>
+    <tr><td>Observabilidad</td><td>Actuator expone métricas; Prometheus las recolecta y Grafana las muestra; <code>RequestCorrelationFilter</code> etiqueta logs con <code>requestId</code>.</td></tr>
+  </table>
+</section>
+</main>
+
+<footer>
+  Fuentes: <code>CLAUDE.md</code>, <code>JPPhotoManagerWeb/CLAUDE.md</code>, <code>JPPhotoManagerWeb/docs/*.md</code>, <code>docker-compose.yml</code>, <code>k8s/</code> y el código del backend y frontend (clon de jpablodrexler/jp-photo-manager, versión 2.4.0). Generado el 2026-12-19; no se mantiene automáticamente en sincronía con el código.
+</footer>
+
+<script>
+const COLORS = {
+  person:   {bg:'#08427b', fg:'#fff', stroke:'#052e56'},
+  system:   {bg:'#1168bd', fg:'#fff', stroke:'#0b4884'},
+  ext:      {bg:'#8a8a8a', fg:'#fff', stroke:'#6b6b6b'},
+  container:{bg:'#438dd5', fg:'#fff', stroke:'#2e6295'},
+  db:       {bg:'#2f6aa3', fg:'#fff', stroke:'#1f4a75'},
+  comp:     {bg:'#85bbf0', fg:'#0b2a4a', stroke:'#5a9fd8'},
+  core:     {bg:'#5a9fd8', fg:'#fff', stroke:'#3d78ab'},
+  code:     {bg:'#d6e8fa', fg:'#0b2a4a', stroke:'#7aa9d6'}
+};
+const NS = 'http://www.w3.org/2000/svg';
+function el(name, attrs, parent, text) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function wrap(text, max) {
+  const words = text.split(' '), lines = []; let cur = '';
+  for (const w of words) {
+    if ((cur + ' ' + w).trim().length > max) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim();
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function clip(n, from) {          // point on rect border of n toward `from`
+  const cx = n.x + n.w/2, cy = n.y + n.h/2;
+  const dx = from[0] - cx, dy = from[1] - cy;
+  if (dx === 0 && dy === 0) return [cx, cy];
+  const s = Math.min((n.w/2) / Math.abs(dx || 1e-9), (n.h/2) / Math.abs(dy || 1e-9));
+  return [cx + dx*s, cy + dy*s];
+}
+function draw(id, W, H, boundaries, nodes, edges) {
+  const svg = document.getElementById(id);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const defs = el('defs', {}, svg);
+  const m = el('marker', {id:id+'-arr', viewBox:'0 0 10 10', refX:9, refY:5, markerWidth:8, markerHeight:8, orient:'auto-start-reverse'}, defs);
+  el('path', {d:'M0,0 L10,5 L0,10 z', fill:'#707070'}, m);
+  boundaries.forEach(b => {
+    el('rect', {x:b.x, y:b.y, width:b.w, height:b.h, rx:10, class:'boundary'}, svg);
+    el('text', {x:b.x+14, y:b.y+22, class:'btitle'}, svg, b.title);
+  });
+  const byId = {};
+  nodes.forEach(n => byId[n.id] = n);
+  edges.forEach(e => {
+    const a = byId[e.from], b = byId[e.to];
+    const mids = e.via || [];
+    const firstTarget = mids[0] || [b.x + b.w/2, b.y + b.h/2];
+    const lastSource = mids.length ? mids[mids.length-1] : [a.x + a.w/2, a.y + a.h/2];
+    const pts = [clip(a, firstTarget), ...mids, clip(b, lastSource)];
+    el('polyline', {points: pts.map(p => p.join(',')).join(' '), class:'edge', 'marker-end':`url(#${id}-arr)`}, svg);
+    // label on longest segment
+    let best = 0, bl = -1;
+    for (let i = 0; i < pts.length-1; i++) {
+      const l = Math.hypot(pts[i+1][0]-pts[i][0], pts[i+1][1]-pts[i][1]);
+      if (l > bl) { bl = l; best = i; }
+    }
+    if (e.seg !== undefined) best = e.seg;
+    const t = e.t ?? 0.5;
+    const lx = pts[best][0] + (pts[best+1][0]-pts[best][0]) * t;
+    const ly = pts[best][1] + (pts[best+1][1]-pts[best][1]) * t;
+    const lines = wrap(e.label, 26);
+    const tw = Math.max(...lines.map(l => l.length)) * 5.8 + 8, th = lines.length * 13 + 4;
+    el('rect', {x:lx-tw/2, y:ly-th/2, width:tw, height:th, rx:3, class:'elabel-bg'}, svg);
+    const tx = el('text', {class:'elabel', x:lx, y:ly - th/2 + 12}, svg);
+    lines.forEach((l, i) => el('tspan', {x:lx, dy: i ? 13 : 0}, tx, l));
+  });
+  nodes.forEach(n => {
+    const c = COLORS[n.type];
+    if (n.type === 'person') {
+      el('circle', {cx:n.x+n.w/2, cy:n.y+14, r:14, fill:c.bg, stroke:c.stroke}, svg);
+    }
+    if (n.type === 'db') {
+      el('rect', {x:n.x, y:n.y, width:n.w, height:n.h, rx:26, fill:c.bg, stroke:c.stroke, 'stroke-width':1.5}, svg);
+    } else {
+      el('rect', {x:n.x, y:n.y+(n.type==='person'?14:0), width:n.w, height:n.h-(n.type==='person'?14:0), rx:8, fill:c.bg, stroke:c.stroke, 'stroke-width':1.5}, svg);
+    }
+    const dlines = wrap(n.desc || '', Math.floor(n.w / 6.4));
+    const total = 1 + (n.kind ? 1 : 0) + dlines.length;
+    const lh = 15;
+    let y = n.y + n.h/2 - (total*lh)/2 + 11 + (n.type==='person'?7:0);
+    const cx = n.x + n.w/2;
+    el('text', {x:cx, y, class:'nt', fill:c.fg}, svg, n.title); y += lh;
+    if (n.kind) { el('text', {x:cx, y, class:'nk', fill:c.fg}, svg, '[' + n.kind + ']'); y += lh; }
+    dlines.forEach(l => { el('text', {x:cx, y, class:'nd', fill:c.fg}, svg, l); y += lh; });
+  });
+}
+
+/* ---------- Nivel 1 ---------- */
+draw('d1', 1000, 600, [], [
+  {id:'user',  type:'person', x:380, y:15,  w:240, h:105, title:'Usuario / administrador', desc:'Explora, cataloga y organiza su colección de fotos y audio'},
+  {id:'sys',   type:'system', x:370, y:215, w:260, h:130, title:'JP Photo Manager Web', kind:'Sistema de software', desc:'SPA Angular 19 + API Spring Boot con catálogo, duplicados, sync y conversión'},
+  {id:'desk',  type:'ext',    x:15,  y:225, w:190, h:110, title:'JP Photo Manager Desktop', kind:'WPF, .NET 8', desc:'Versión original para Windows'},
+  {id:'fs',    type:'ext',    x:785, y:225, w:200, h:110, title:'Sistema de archivos', kind:'Host', desc:'Carpetas de imágenes y miniaturas'},
+  {id:'nom',   type:'ext',    x:100, y:440, w:260, h:105, title:'Nominatim (OpenStreetMap)', kind:'API pública', desc:'Geocodificación inversa de coordenadas GPS'},
+  {id:'gh',    type:'ext',    x:640, y:440, w:260, h:105, title:'GitHub', kind:'Repo, Actions, Releases', desc:'CI/CD y publicación de versiones'}
+], [
+  {from:'user', to:'sys',  label:'Usa desde el navegador (HTTPS)'},
+  {from:'desk', to:'sys',  label:'Predecesor'},
+  {from:'sys', to:'fs',    label:'Lee y escribe archivos'},
+  {from:'sys', to:'nom',  label:'Consulta ubicaciones (HTTPS)'},
+  {from:'gh', to:'sys',    label:'CI y despliegue de versiones'}
+]);
+
+/* ---------- Nivel 2 ---------- */
+draw('d2', 1300, 860, [
+  {x:20, y:120, w:1260, h:600, title:'JPPhotoManagerWeb (Docker Compose / Kubernetes)'}
+], [
+  {id:'user', type:'person',    x:50,  y:5,   w:260, h:100, title:'Usuario', desc:'Persona autenticada'},
+  {id:'spa',  type:'container', x:50,  y:230, w:260, h:120, title:'Angular SPA', kind:'Angular 19, PWA, idb', desc:'UI, cola offline en IndexedDB, EventSource (SSE)'},
+  {id:'ngx',  type:'container', x:50,  y:470, w:260, h:110, title:'Frontend (nginx)', kind:'photomanager-frontend', desc:'Sirve estáticos y proxy de /api/'},
+  {id:'api',  type:'container', x:450, y:300, w:300, h:150, title:'Backend API', kind:'Java 21, Spring Boot 3.4', desc:'REST, JWT, SSE, Spring Batch, rate limiting, Actuator'},
+  {id:'prom', type:'container', x:450, y:150, w:300, h:80,  title:'Prometheus', kind:'métricas'},
+  {id:'graf', type:'container', x:900, y:150, w:300, h:80,  title:'Grafana', kind:'dashboards'},
+  {id:'fsv',  type:'db',        x:450, y:560, w:300, h:100, title:'Volúmenes de archivos', kind:'/catalog*, /thumbnails', desc:'Imágenes y miniaturas'},
+  {id:'pg',   type:'db',        x:900, y:270, w:300, h:90,  title:'PostgreSQL 18', kind:'JPA + Flyway', desc:'Datos relacionales y Spring Batch'},
+  {id:'mongo',type:'db',        x:900, y:390, w:300, h:90,  title:'MongoDB 8', kind:'asset_audit_log', desc:'Auditoría'},
+  {id:'redis',type:'db',        x:900, y:510, w:300, h:90,  title:'Redis 7', kind:'caché y tokens', desc:'Miniaturas, consultas, refresh tokens, rate limit'},
+  {id:'kafka',type:'db',        x:900, y:620, w:300, h:90,  title:'Apache Kafka 3.9', kind:'KRaft', desc:'Topics de progreso y de eventos de assets'},
+  {id:'nom',  type:'ext',       x:50,  y:760, w:260, h:80,  title:'Nominatim', kind:'API pública'}
+], [
+  {from:'user', to:'spa',  label:'Usa (HTTPS)'},
+  {from:'spa', to:'ngx',   label:'Descarga estáticos y llama a /api (REST + SSE)'},
+  {from:'ngx', to:'api',   label:'proxy_pass /api/'},
+  {from:'prom', to:'api',  label:'scrape'},
+  {from:'graf', to:'prom', label:'consulta'},
+  {from:'api', to:'fsv',   label:'E/S de archivos'},
+  {from:'api', to:'pg',    label:'JDBC / JPA'},
+  {from:'api', to:'mongo', label:'auditoría'},
+  {from:'api', to:'redis', label:'cachés y tokens'},
+  {from:'api', to:'kafka', label:'eventos'},
+  {from:'api', to:'nom',   label:'geocodificación (HTTPS)', via:[[390,380],[390,800]], seg:1, t:0.82}
+]);
+
+/* ---------- Nivel 3a: Backend ---------- */
+draw('d3a', 1340, 740, [
+  {x:15, y:5, w:1310, h:580, title:'Backend API (com.jpablodrexler.photomanager)'}
+], [
+  {id:'filt', type:'comp', x:40,  y:50,  w:260, h:100, title:'Filtros de seguridad', kind:'infrastructure/web/filter', desc:'JwtAuthenticationFilter, RateLimitFilter, RequestCorrelationFilter'},
+  {id:'ctrl', type:'comp', x:40,  y:260, w:260, h:110, title:'Controllers (15)', kind:'infrastructure/web/controller', desc:'@RestController + GlobalExceptionHandler, DTO y MapStruct'},
+  {id:'pin',  type:'core', x:390, y:260, w:240, h:110, title:'Puertos de entrada', kind:'domain/port/in', desc:'Un caso de uso por interfaz'},
+  {id:'uc',   type:'comp', x:720, y:260, w:260, h:110, title:'Casos de uso', kind:'application/usecase', desc:'@Service @Transactional'},
+  {id:'pout', type:'core', x:1060,y:260, w:240, h:110, title:'Puertos de salida', kind:'domain/port/out', desc:'XxxRepository, XxxPort'},
+  {id:'model',type:'core', x:720, y:60,  w:260, h:90,  title:'Modelo de dominio', kind:'domain/model, enums', desc:'POJOs puros'},
+  {id:'pers', type:'comp', x:1060,y:430, w:240, h:110, title:'Adaptadores de persistencia', kind:'infrastructure/persistence', desc:'JPA, MapStruct, Mongo audit, Redis tokens'},
+  {id:'svc',  type:'comp', x:720, y:430, w:260, h:110, title:'Adaptadores de servicio', kind:'infrastructure/service', desc:'Storage, Thumbnail, JWT, CatalogScheduler'},
+  {id:'batch',type:'comp', x:390, y:430, w:240, h:110, title:'Job de catalogación', kind:'infrastructure/batch', desc:'Spring Batch particionado; guarda con los repositorios'},
+  {id:'kafl', type:'comp', x:40,  y:430, w:260, h:110, title:'Listeners Kafka', kind:'infrastructure/kafka', desc:'Progreso→SSE, auditoría, invalidación de caché'},
+  {id:'extdb',type:'ext',  x:1060,y:640, w:240, h:80,  title:'PostgreSQL · MongoDB · Redis', kind:'datos'},
+  {id:'extfs',type:'ext',  x:720, y:640, w:260, h:80,  title:'Archivos · Nominatim', kind:'E/S externa'},
+  {id:'extk', type:'ext',  x:40,  y:640, w:260, h:80,  title:'Apache Kafka', kind:'mensajería'}
+], [
+  {from:'filt', to:'ctrl', label:'JWT, rate limit, requestId'},
+  {from:'ctrl', to:'pin',  label:'invoca'},
+  {from:'uc', to:'pin',    label:'implementa'},
+  {from:'uc', to:'pout',   label:'inyecta'},
+  {from:'uc', to:'model',  label:'usa'},
+  {from:'pers', to:'pout', label:'implementa'},
+  {from:'svc', to:'pout',  label:'implementa'},
+  {from:'uc', to:'batch',  label:'JobLauncher.run()', via:[[800,400],[510,400]], seg:2},
+  {from:'batch', to:'kafl', label:'publica'},
+  {from:'kafl', to:'extk', label:'consume y publica'},
+  {from:'pers', to:'extdb', label:'JDBC, Mongo, Redis'},
+  {from:'svc', to:'extfs', label:'E/S, HTTPS'}
+]);
+
+/* ---------- Nivel 3b: Angular SPA ---------- */
+draw('d3b', 1200, 660, [
+  {x:15, y:5, w:1170, h:520, title:'Angular SPA (frontend/src/app)'}
+], [
+  {id:'shell',  type:'comp', x:40,  y:40,  w:260, h:100, title:'App shell', kind:'app.component', desc:'Layout y navegación'},
+  {id:'router', type:'comp', x:420, y:40,  w:260, h:100, title:'Router', kind:'app.routes.ts', desc:'Carga lazy de features'},
+  {id:'guard',  type:'comp', x:800, y:40,  w:260, h:100, title:'Guards', kind:'core/guards', desc:'auth.guard'},
+  {id:'feat',   type:'comp', x:40,  y:210, w:340, h:110, title:'Features', kind:'features/*', desc:'gallery, albums, folder-nav, sync, convert, duplicates, recycle-bin, analytics, audio-player, admin…'},
+  {id:'shared', type:'comp', x:540, y:210, w:240, h:110, title:'Shared', kind:'shared/components, pipes', desc:'Componentes y pipes reutilizables'},
+  {id:'svc',    type:'core', x:40,  y:380, w:340, h:100, title:'Servicios core', kind:'core/services', desc:'asset, album, folder, sync, convert, tag, analytics, auth…'},
+  {id:'bgs',    type:'core', x:480, y:380, w:260, h:100, title:'BackgroundSyncService', kind:'+ Service Worker', desc:'Cola offline en IndexedDB (idb)'},
+  {id:'intc',   type:'core', x:860, y:380, w:260, h:100, title:'auth.interceptor', kind:'core/interceptors', desc:'Cookies y refresh de sesión'},
+  {id:'api',    type:'ext',  x:860, y:570, w:260, h:70,  title:'Backend API', kind:'REST + SSE'}
+], [
+  {from:'shell', to:'router', label:'router-outlet'},
+  {from:'router', to:'guard', label:'canActivate'},
+  {from:'router', to:'feat',  label:'lazy'},
+  {from:'feat', to:'shared',  label:'usa'},
+  {from:'feat', to:'svc',     label:'inject()'},
+  {from:'svc', to:'bgs',      label:'cola offline'},
+  {from:'svc', to:'intc',     label:'HttpClient', via:[[210,505],[990,505]], seg:1},
+  {from:'intc', to:'api',     label:'HTTP / SSE'}
+]);
+
+/* ---------- Nivel 4: pipeline de catalogación ---------- */
+draw('d4', 1300, 720, [], [
+  {id:'sched', type:'code', x:20,  y:30,  w:260, h:100, title:'CatalogScheduler', kind:'infrastructure/service', desc:'Cada catalog-cooldown-minutes'},
+  {id:'admin', type:'code', x:20,  y:200, w:260, h:100, title:'AssetController', kind:'GET /api/assets/catalog', desc:'Disparo manual con SSE'},
+  {id:'uc',    type:'code', x:420, y:100, w:300, h:120, title:'CatalogAssetsUseCaseImpl', kind:'implements CatalogAssetsUseCase', desc:'Lanza el job y retorna sin esperar'},
+  {id:'part',  type:'code', x:860, y:30,  w:300, h:100, title:'CatalogFolderPartitioner', kind:'CatalogJobConfig', desc:'Una partición por carpeta raíz'},
+  {id:'step',  type:'code', x:860, y:180, w:340, h:120, title:'catalogWorkerStep ×4', kind:'Spring Batch', desc:'CatalogFileItemReader → CatalogAssetItemProcessor → CatalogAssetItemWriter'},
+  {id:'lis',   type:'code', x:860, y:380, w:340, h:100, title:'CatalogItemWriteListener', kind:'afterJob()', desc:'Poda carpetas borradas y publica done'},
+  {id:'repo',  type:'db',   x:420, y:380, w:300, h:100, title:'AssetRepository → PostgreSQL', kind:'port + adapter', desc:'Asset, AssetExif, AssetAudio, Folder'},
+  {id:'kafka', type:'db',   x:20,  y:380, w:260, h:100, title:'Apache Kafka', kind:'topics', desc:'job.catalog.progress, asset.cataloged, asset.deleted'},
+  {id:'cons',  type:'code', x:420, y:580, w:460, h:100, title:'Consumidores independientes', kind:'infrastructure/kafka', desc:'KafkaProgressListener (SSE), AuditLogKafkaListener (MongoDB), AssetSearchCacheInvalidationListener (Redis)'}
+], [
+  {from:'sched', to:'uc',  label:'executeCatalogRun()'},
+  {from:'admin', to:'uc',  label:'execute()'},
+  {from:'uc', to:'part',   label:'JobLauncher.run()'},
+  {from:'part', to:'step', label:'particiones'},
+  {from:'step', to:'repo', label:'save() síncrono'},
+  {from:'step', to:'kafka',label:'safeSend() best-effort', via:[[790,330],[150,330]], seg:1, t:0.3},
+  {from:'step', to:'lis',  label:'fin del job'},
+  {from:'lis', to:'kafka',  label:'mensaje done', via:[[1030,530],[150,530]], seg:1, t:0.2},
+  {from:'kafka', to:'cons',label:'consume'}
+]);
+</script>
+</body>
+</html>
