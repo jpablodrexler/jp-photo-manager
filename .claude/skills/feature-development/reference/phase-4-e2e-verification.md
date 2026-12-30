@@ -4,6 +4,8 @@ _Part of the `feature-development` skill — see `../SKILL.md` for the overview,
 
 ## Phase 4 — E2E Verification (Subagent 4, conditional)
 
+**With `--defer-tests`** (a batch where the user asked for the tests at the end): do nothing here, and do not ask the test-account question, since nothing runs. Record `E2E: DEFERRED — to the last feature of the batch, by the user's decision` and go to Phase 5. The last feature of the batch is called without the flag and runs this phase as written.
+
 **This phase is optional: skip it when the project has no end-to-end or
 browser suite, or when the change touches no user-facing flow.** Find out the
 first yourself (orchestrator): the project's `CLAUDE.md`, `README` and build
@@ -110,7 +112,9 @@ following prompt (substitute the suite's command for `<E2E_COMMAND>`):
 > silently falling back to something else.
 >
 > 1. Run `<E2E_COMMAND>` — the narrowest command that covers the changed
->    flow, or the whole suite if the project has no narrower one.
+>    flow, or the whole suite if the project has no narrower one. (If the
+>    orchestrator already ran the suite itself under `reference/long-runs.md`
+>    because it can take long, skip this item and use its result.)
 > 2. If this change touched a specific flow (create/edit/complete/delete,
 >    sign-in, a settings page), also exercise it once through the actual UI
 >    (not just confirming the page loads) to confirm the new/changed behavior

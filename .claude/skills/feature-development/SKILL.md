@@ -34,6 +34,7 @@ default behavior (create/resume `feature/<change-name>` from `<integration>`) is
 unchanged. `--commit` is an explicit opt-in that the user (or an orchestrator
 acting on their request) passes to get one commit for this feature after it
 is archived (Phase 7); without it nothing is committed.
+`--defer-tests` is for the batch skills, and only when the user asked for the tests to run once at the end of the batch ("test the whole batch at the end", "skip the tests except for the last one"): Phases 3 and 4 do not run for this feature (the whole-suite and end-to-end runs only: the feature's own tests are still written in Phase 2) and are left to the last feature of the batch, which runs them in full over the whole shared branch (see "Deferring the tests to the end of a batch"). Never pass it by default, and never on the last feature.
 
 `<backlog>` is `docs/backlog` unless `.backlog-kit.toml` sets `[paths] backlog_dir`; `<reports>` is the `reports` folder next to the backlog's parent (`docs/reports` by default).
 
@@ -48,6 +49,11 @@ Every phase runs by default; nothing in the request needs to ask for it, and onl
 **Committing as you go.** `--commit` means one commit, at Phase 7. When the user asks instead to commit as the work goes, that request is the opt-in for a commit after each phase that changed files (Phase 1, Phase 2, the fixes of each review gate, Phases 3 to 6S, Phase 6), each one made by `gitflow`'s commit action with the message `Feature <change-name>: <phase> — <one-line summary>`;
 Phase 7 then commits only what is left, or records `COMMIT: nothing left`. The user's request stands in for the per-commit confirmation of the file list and message, but `gitflow` still makes every commit: no phase or subagent runs `git commit` itself.
 
+**Deferring the tests to the end of a batch (`--defer-tests`).** An alternative to running the whole test suite and the end-to-end check once per feature, for a batch the user wants to finish faster: the batch skill runs every feature but the last with `--defer-tests`, and the last one without it. With the flag, Phase 3 records `TESTS:
+DEFERRED — to the last feature of the batch, by the user's decision` and Phase 4 records `E2E: DEFERRED — to the last feature of the batch, by the user's decision`; nothing is run for either. It defers the **execution** of the whole suites, never the **creation** of tests: the feature still writes its own new tests in Phase 2 and runs the ones it touched, as Phase 2 always does (the whole suite is Phase 3's job).
+**Everything else runs as written**: the review gate, the build, the docs sync, the archive and every commit. The last feature's Phases 3 and 4 run in full over the whole shared branch, so they cover the deferred features too.
+What the user accepts: a break caused by an earlier feature is found only at the end (Phase 3 says how it is handled). The Final Summary names the deferral and never shows it as a pass.
+
 **Phase ledger.** Right after Phase 0, create a task list with one entry per phase and gate that applies (1, 2, 2R: G1 to G5, 3, 4, 5, 6S, 6, 7) and keep it current: an entry is completed when its signal was verified, or when it was skipped under its own stated condition with the reason written on the entry.
 The Final Summary is built from this list and is not shown while an entry is open. The order is fixed: archiving (Phase 6, including `openspec-sync-specs` and `openspec-archive-change`) comes after the review gate, the tests and the spec proof, never before;
 a change archived early, or archived with the `openspec` command instead of those skills, is a deviation to report, not to hide.
@@ -60,7 +66,8 @@ and never commit any other way.
 
 **Every phase runs, or is skipped under its own stated skip condition and
 the reason recorded.** Running a phase inline in the orchestrator's context
-instead of in a subagent is fine; merging phases, dropping one, or calling
+instead of in a subagent is fine, **except the reviews of Phase 2R, which
+always run in their own subagents**; merging phases, dropping one, or calling
 one "optional" when its skip condition is not met is not. The Final Summary
 ends with a status table for every phase and a feature with a missing row is
 not done.
@@ -85,9 +92,9 @@ project with a schema, an end-to-end suite and a build runs them all.
 | 1 — Propose                   | Subagent 1 | `git fetch origin --prune` to detect a branch/commits pushed from another device → `gitflow` (start feature to create `feature/<change-name>`, resume + merge in another device's pushed commits, or sync feature to catch up an existing one with `<integration>`) → mark the feature `🔶 In Progress` in `<backlog>/features-planned.md` → `openspec-propose` (if artifacts missing) |
 | 2 — Implement                 | Subagent 2 | implement from the brief (`openspec-apply-change <name>` in an OpenSpec project); reviews are not its job |
 | 2R — Review gate              | orchestrator + one subagent per review | the orchestrator computes `CHANGED_FILES`, decides which conditional reviews apply and verifies every report; separate subagents run `code-reviewer`, then — only when the change touches them — `database-reviewer`, `security-reviewer` and the mobile/desktop viewport check; findings fixed before done (`reference/review-gate.md`) |
-| 3 — Tests *(optional)*        | Subagent 3 | runs the project's tests (and its fast smoke tier, if CI runs one) until they pass; skipped if the project has no automated tests |
+| 3 — Tests *(optional)*        | orchestrator (a subagent only fixes one named failing test) | runs the project's tests (and its fast smoke tier, if CI runs one) in chunks, with progress updates, until they pass; skipped if the project has no automated tests |
 | 4 — E2E verification *(optional, conditional)* | Subagent 4 | runs the project's end-to-end/browser checks when the change touches a user-facing flow — skipped otherwise, or if the project has no such suite; how the test account is provided is decided by the orchestrator itself, before spawning Subagent 4, since that decision needs `AskUserQuestion` |
-| 5 — Build verification *(optional)* | Subagent 5 | runs the project's build locally to catch build failures before CI or the host would; skipped if the project has no build step |
+| 5 — Build verification *(optional)* | orchestrator | runs the project's build locally to catch build failures before CI or the host would; skipped if the project has no build step |
 | 6S — Spec proof               | Subagent 6 | `spec-compliance-check` (or a manual proof), unverified scenarios closed with tests; the orchestrator opens the report and checks `Failing` and `Unverified` are both 0 |
 | 6 — Archive                   | Subagent 7 | syncs the docs, `openspec-sync-specs <name>` then `openspec-archive-change <name>` (OpenSpec projects), `features-archive <name>` |
 | 7 — Commit *(only with `--commit`)* | orchestrator | `gitflow` commit action: one local commit holding the implementation, its tests and the backlog move |
@@ -142,9 +149,9 @@ across every phase, and other skills cite these phases by number
 | 1 — Propose | Subagent 1 | selecting the branch/resume mode, the spec step (OpenSpec projects), the dependency check | `reference/phase-1-propose.md` |
 | 2 — Implement | Subagent 2 | implementing | `reference/phase-2-implement-review.md` |
 | 2R — Review gate | orchestrator + review subagents | the code review and the conditional database/security/viewport steps, with the orchestrator's own checks | `reference/review-gate.md` |
-| 3 — Tests *(optional)* | Subagent 3 | running the project's tests | `reference/phase-3-tests.md` |
+| 3 — Tests *(optional)* | orchestrator | running the project's tests in chunks, with progress updates | `reference/phase-3-tests.md`, `reference/long-runs.md` |
 | 4 — E2E Verification *(optional)* | Subagent 4 (conditional) | deciding whether the end-to-end check applies and running it | `reference/phase-4-e2e-verification.md` |
-| 5 — Build Verification *(optional)* | Subagent 5 | the local build | `reference/phase-5-build-verification.md` |
+| 5 — Build Verification *(optional)* | orchestrator | the local build | `reference/phase-5-build-verification.md` |
 | 6S — Spec proof | Subagent 6 | proving each requirement, with the orchestrator's report check | `reference/phase-6-archive.md` |
 | 6 — Archive | Subagent 7 | docs sync, archiving the change and marking the feature implemented | `reference/phase-6-archive.md` |
 
@@ -159,6 +166,8 @@ named above.
 Also append, unchanged, to every one of those subagent prompts:
 
 > **Hand-back.** Your hand-back is the final text of your response, ending with exactly the signal line(s) this prompt asks for. Do not send it as a message through a messaging or hand-back tool, and never send placeholder text: the orchestrator reads only your final response, and a response without its signal is treated as blocked.
+
+> **Shell hygiene.** Never start an interpreter that reads its script from standard input (`python -`, `node -`) without piping a script into it: write the script to a file and run it by path. A command like that can spin on a CPU core long after you have handed back.
 
 ---
 
@@ -177,13 +186,13 @@ After all phases complete, display:
 **Security review:** ✓ All findings resolved (or N/A — no security-sensitive changes)
 **Mobile viewport check:** ✓ <each configured phone viewport: verified, or ⚠ skipped — reason> — <what was checked/caught> (or N/A — no template/CSS changes)
 **Desktop viewport check:** ✓ <the configured desktop viewport: verified, or ⚠ skipped — reason> — <what was checked/caught> (or N/A — no template/CSS changes)
-**Tests:** ✓ All passing (or N/A — the project has no automated tests)
+**Tests:** ✓ All passing (or **⚠ Partial:** <what was not run, by the user's decision> if `TESTS: PARTIAL`, or **⇢ Deferred:** to the last feature of the batch (`--defer-tests`, by the user's decision) if `TESTS: DEFERRED`, or N/A — the project has no automated tests)
 [if UNREVIEWED_PROD_FIXES was recorded in Phase 3 or Phase 5, insert this line here:]
 **⚠ Unreviewed production fixes:** <the PROD_CODE_FIXED lines> — fixed while
 chasing test or build failures in Phase 3 or 5; the user chose to proceed without routing
 them back through the Phase 2R review gate.
 **E2E verification:** ✓ <one-line summary from Phase 4's `E2E: PASS`> (or
-"N/A — <reason>" if `E2E: SKIPPED`, or **⚠ Partial:** <what wasn't covered> if `E2E: PASS_PARTIAL`)
+"N/A — <reason>" if `E2E: SKIPPED`, or **⚠ Partial:** <what wasn't covered> if `E2E: PASS_PARTIAL`, or **⇢ Deferred:** to the last feature of the batch (`--defer-tests`, by the user's decision) if `E2E: DEFERRED`)
 **Build:** ✓ the build succeeded locally (or N/A — the project has no build step)
 **Definition of Done:** ✓ <each item of `<backlog>/definition-of-done.md` and of the brief's own `## Definition of Done` section, met with the phase or report that shows it, or ⚠ not met — why> (or N/A — the project defines none)
 **Spec compliance:** ✓ All scenarios verified (any Unverified scenario `spec-compliance-check` found was closed with new test coverage during Phase 6S, before archiving — never left as a caveat)
@@ -191,6 +200,7 @@ them back through the Phase 2R review gate.
 **SDD change:** ✓ Archived (OpenSpec projects)
 **Feature:** ✓ Marked as implemented
 **Commit:** ✓ <short hash> (or N/A — not requested)
+**Deviations:** <each gate or phase run another way than the normal one: spec artifacts written by hand instead of through the OpenSpec command line, a test or build run the user cut short; or "none">
 
 | Phase | Status |
 | ----- | ------ |
@@ -198,8 +208,8 @@ them back through the Phase 2R review gate.
 | 2 Implement | ✓ / ✗ |
 | 2R Code review (report path) | ✓ / ✗ |
 | 2R DB review / security review / viewport check (report paths) | ✓ / N/A — <the orchestrator's reason> |
-| 3 Tests | ✓ / N/A — <reason> |
-| 4 E2E | ✓ / N/A — <reason> |
+| 3 Tests | ✓ / N/A — <reason> / Deferred — to the last feature of the batch |
+| 4 E2E | ✓ / N/A — <reason> / Deferred — to the last feature of the batch |
 | 5 Build | ✓ / N/A — <reason> |
 | 6S Spec proof (report path) | ✓ / ✗ |
 | 6 Docs sync, archive | ✓ / ✗ |
@@ -218,8 +228,8 @@ If `--commit` was not passed, say plainly that nothing was committed and that th
 - Do not start a phase until the one before it returned its signal:
   - Phase 2: Phase 1 confirmed the branch is ready (in an OpenSpec project, all `applyRequires` artifacts `done`). `PROPOSE_BLOCKED` is surfaced and stops the run. `PROPOSE_NEEDS_DEPENDENCY_DECISION` is not a failure but also blocks Phase 2: resolve it through the decision point under Phase 1; only an explicit "proceed anyway" continues. This catches a missing dependency right after design instead of mid-implementation.
   - Phase 2R: `IMPLEMENT: DONE`. Phase 3: the gate returned `REVIEW_GATE: DONE`. An `IMPLEMENT_BLOCKED`, `REVIEW_BLOCKED`, `DATABASE_BLOCKED` or `SECURITY_BLOCKED` is surfaced, and the run waits for the user.
-  - Phase 4: Phase 3 reported `PASS` (both tiers, the tests and the smoke tier if the project has one) or `TESTS: SKIPPED`. `BLOCKED` is surfaced and waits. `PROD_CODE_FIXED:` lines are surfaced with the choice to proceed (carry `UNREVIEWED_PROD_FIXES` into the Final Summary) or re-run the Phase 2R gate.
-  - Phase 5: Phase 4 reported `E2E: PASS`, `E2E: PASS_PARTIAL` (not blocking; carry the caveat into the Final Summary) or `E2E: SKIPPED`. On `E2E_BLOCKED`, surface and wait: the cause may be environment or data, so do not send it back to the review gate without the user confirming.
+  - Phase 4: Phase 3 ended `PASS` (both tiers, the tests and the smoke tier if the project has one), `TESTS: PARTIAL` (the user chose to skip part; the Final Summary names it), `TESTS: SKIPPED` or `TESTS: DEFERRED` (`--defer-tests`; the Final Summary names it). `BLOCKED` is surfaced and waits. `PROD_CODE_FIXED:` lines are surfaced with the choice to proceed (carry `UNREVIEWED_PROD_FIXES` into the Final Summary) or re-run the Phase 2R gate.
+  - Phase 5: Phase 4 reported `E2E: PASS`, `E2E: PASS_PARTIAL` (not blocking; carry the caveat into the Final Summary), `E2E: SKIPPED` or `E2E: DEFERRED` (`--defer-tests`; the Final Summary names it). On `E2E_BLOCKED`, surface and wait: the cause may be environment or data, so do not send it back to the review gate without the user confirming.
   - Phase 6S: Phase 5 reported `BUILD: PASS` or `BUILD: SKIPPED`. `BUILD: BLOCKED` is surfaced and waits. `PROD_CODE_FIXED:` lines are handled as in Phase 3 (proceed, or re-run the gate and then Phases 3 and 5).
   - Phase 6: Phase 6S returned `SPEC_PROOF: PASS` **and the orchestrator opened its report** (`Failing` = 0, `Unverified` = 0). The proof runs in its own subagent, never in the archiving one.
   - Final Summary: Phase 6 returned `ARCHIVE: DONE`. If Phase 6S or 6 returns `ARCHIVE_BLOCKED` (a Failing scenario, a test added for an Unverified scenario that itself failed, or an Unverified scenario left after 3 add-test-and-re-check rounds), the change stays unarchived: surface the scenarios and wait; never retry Phase 6 on your own.
@@ -236,6 +246,8 @@ If `--commit` was not passed, say plainly that nothing was committed and that th
 - **Skills run as written, by whoever performs the phase.** A phase that names a skill (`code-reviewer`, `database-reviewer`, `security-reviewer`, `spec-compliance-check`, `docs-sync`, `openspec-sync-specs`, `openspec-archive-change`, `features-archive`) invokes that skill; doing the same checks by hand, or writing its report by hand, is a failed phase even when the content looks right. Reports carry the stamp the reviewer skills write (`<!-- backlog-kit: <skill> -->`), and the orchestrator checks it (review gate G6, Phase 6S check).
 
 **Reviews**
+- **Long runs belong to the orchestrator.** The test suites (Phase 3), the end-to-end suite when it is long (Phase 4) and the build (Phase 5) are started, watched and stopped by the orchestrator under `reference/long-runs.md`: a progress monitor from the start, chunks with a timeout and a log file, the whole process tree ended on a timeout. A subagent may fix one named failing test; it never owns a run, and its "waiting on background work" message is not a result.
+- **After every subagent hands back, look for what it left running.** The orchestrator lists the processes started during that subagent's run and reports any it did not start itself (PID, parent PID, start time, CPU time, command line); it never ends one without the user's say-so (`reference/long-runs.md`, section 7). A hand-back does not mean its shell has exited.
 - **The reviews are never run inside the implementation subagent.** Phase 2R runs each in its own subagent. The orchestrator, not Subagent 2, decides which conditional reviews apply (from its own `git status --porcelain`) and verifies each report file and its checkboxes before accepting a signal (`reference/review-gate.md`, G6). A skip is recorded with the orchestrator's reason; a review signal without its report is treated as `BLOCKED`.
 - **Phase 2R uses each reviewer's Review workflow, scoped to the change, never its interactive Fix workflow and never a full-codebase sweep.** The Fix workflow asks the user which finding to work on next and does not fit an unattended subagent;
   a full sweep splits `code-reviewer` into one report per layer. The review subagent fixes findings itself and updates the report's checkboxes directly.
@@ -244,7 +256,8 @@ If `--commit` was not passed, say plainly that nothing was committed and that th
 
 **What the phases may touch**
 - **Phase 5 never deploys anything:** the build is a local check only. The skill never invokes a deployment tool, never pushes to trigger a deploy and never touches the host's settings.
-- **Phase 3's smoke tier always runs.** A smoke tier that CI runs on every PR runs on every invocation of Phase 3, whatever `<change-name>` touched: unlike Phase 4's end-to-end check, which depends on a user-facing flow, CI does not predict which changes could break it.
+- **Phase 3's smoke tier always runs.** A smoke tier that CI runs on every PR runs on every invocation of Phase 3, whatever `<change-name>` touched: unlike Phase 4's end-to-end check, which depends on a user-facing flow, CI does not predict which changes could break it. Only `--defer-tests` (the user's explicit request, through a batch skill) defers it, to the last feature of the batch.
+- **`--defer-tests` defers, it never waives.** Only Phases 3 and 4 may be deferred (the whole-suite run and the end-to-end verification: never the writing of the feature's tests in Phase 2), only because the user asked for the tests at the end of the batch (through a batch skill), never on the last feature of the batch, and never on this skill's own judgment. A deferred feature is not tested: its summary says `Deferred`, never `✓`, and the review gate, the build, the spec compliance check, the docs sync, the archive and the commits still run for it.
 - **Phase 4 only starts the application locally and reads/writes no repository files.** Its one write to a shared database is applying this change's own pending migrations, and only after a dry run shows nothing else pending (Phase 4 Step 2); it never asks the user to do that. It starts a stopped container runtime (Docker) itself. A schema fix needed to make Phase 4 pass goes back to the Phase 2R database review (re-run the gate after fixing it).
 - **Docker is started by the workflow, never reported as a blocker.** A phase whose tooling needs a local container runtime (a local database test suite in Phase 3 or 6, Phase 4's environment) starts it and waits, and blocks only if it never comes up.
 - **Step 1.6 marks the backlog row `🔶 In Progress` as soon as the branch is ready, in normal and batch mode,** before Step 2's artifact check, so a change that still needs `openspec-propose` is marked too. This is what lets `features-next` recommend resuming an interrupted feature. It only flips `⬜ Pending` → `🔶 In Progress`, never touches a row already `🔶 In Progress` or `✅ Implemented`, and never blocks when the row is missing (an ad hoc change). `features-archive` moves the row in Phase 6.
