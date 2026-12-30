@@ -37,6 +37,7 @@ run multiple fixes on it without committing between them; omit it for
 normal single-bug use. `--commit` is an explicit opt-in that the user (or an
 orchestrator acting on their request) passes to get one commit for this bug
 after it closes (Phase 7); without it nothing is committed.
+`--defer-tests` is for the batch skills, and only when the user asked for the tests to run once at the end of the batch ("test the whole batch at the end", "skip the tests except for the last one"): Phases 3 and 4 do not run for this bug (the whole-suite and end-to-end runs only: the regression test is still written and run in Phases 1 and 2) and are left to the last bug of the batch, which runs them in full over the whole shared branch (see "Deferring the tests to the end of a batch"). Never pass it by default, and never on the last bug.
 
 `<backlog>` is `docs/backlog` unless `.backlog-kit.toml` sets `[paths] backlog_dir`; `<reports>` is the `reports` folder next to the backlog's parent (`docs/reports` by default).
 
@@ -49,6 +50,10 @@ after it closes (Phase 7); without it nothing is committed.
 **Committing as you go.** `--commit` means one commit, at Phase 7. When the user asks instead to commit as the work goes, that request is the opt-in for a commit after each phase that changed files (Phase 1, Phase 2, the fixes of each review gate, Phases 3 to 5, Phase 6), each one made by `gitflow`'s commit action with the message `Fix <bug-id>: <phase> — <one-line summary>`;
 Phase 7 then commits only what is left, or records `COMMIT: nothing left`. The user's request stands in for the per-commit confirmation of the file list and message, but `gitflow` still makes every commit: no phase or subagent runs `git commit` itself.
 The review gate's scope follows the commit mode (see `reference/review-gate.md`, G0).
+
+**Deferring the tests to the end of a batch (`--defer-tests`).** An alternative to running the whole test suite and the end-to-end check once per bug, for a batch the user wants to finish faster: the batch skill runs every bug but the last with `--defer-tests`, and the last one without it. With the flag, Phase 3 records `TESTS: DEFERRED — to the last bug of the batch, by the user's decision` and Phase 4 records `E2E:
+DEFERRED — to the last bug of the batch, by the user's decision`; nothing is run for either. It defers the **execution** of the whole suites, never the **creation** of tests: the bug's regression test is still written first and run red, then green, in Phases 1 and 2, exactly as always. **Everything else runs as written**: the review gate, the build, the docs sync, the archive and every commit. The last bug's Phases 3 and 4 run in full over the whole shared branch, so they cover the deferred bugs too.
+What the user accepts: a break caused by an earlier bug is found only at the end (Phase 3 says how it is handled). The Final Summary names the deferral and never shows it as a pass.
 
 **Phase ledger.** Right after Phase 0, create a task list with one entry per phase and gate that applies (1, 2, 2R: G1 to G5, 3, 4, 5, 6, 7) and keep it current: an entry is completed when its signal was verified, or when it was skipped under its own stated condition with the reason written on the entry. The Final Summary is built from this list and is not shown while an entry is open.
 
@@ -63,7 +68,8 @@ Never push, and never commit any other way.
 
 **Every phase runs, or is skipped under its own stated skip condition and
 the reason recorded.** Running a phase inline in the orchestrator's context
-instead of in a subagent is fine; merging phases, dropping one, or calling
+instead of in a subagent is fine, **except the reviews of Phase 2R, which
+always run in their own subagents**; merging phases, dropping one, or calling
 one "optional" when its skip condition is not met is not. The Final Summary
 lists a status for every phase (see its table) and a bug with a missing row
 is not closed.
@@ -135,6 +141,8 @@ Also append, unchanged, to every one of those subagent prompts:
 
 > **Hand-back.** Your hand-back is the final text of your response, ending with exactly the signal line(s) this prompt asks for. Do not send it as a message through a messaging or hand-back tool, and never send placeholder text: the orchestrator reads only your final response, and a response without its signal is treated as blocked.
 
+> **Shell hygiene.** Never start an interpreter that reads its script from standard input (`python -`, `node -`) without piping a script into it: write the script to a file and run it by path. A command like that can spin on a CPU core long after you have handed back.
+
 ---
 
 ## Phase reference index
@@ -155,9 +163,9 @@ across every phase, and other skills cite these phases by number
 | 1 — Branch & Reproduce | Subagent 1 | choosing the branch/resume mode and writing the failing regression test | `reference/phase-1-reproduce.md` |
 | 2 — Fix | Subagent 2 | implementing the fix | `reference/phase-2-fix.md` |
 | 2R — Review gate | orchestrator + review subagents | the code review and the conditional database/security/viewport steps, with the orchestrator's own checks; Phase 3 starts only after it ends with `REVIEW_GATE: DONE` | `reference/review-gate.md` (started from `reference/phase-2-fix.md`) |
-| 3 — Tests *(optional)* | Subagent 3 | running the project's tests | `reference/phase-3-tests.md` |
+| 3 — Tests *(optional)* | orchestrator | running the project's tests in chunks, with progress updates | `reference/phase-3-tests.md`, `reference/long-runs.md` |
 | 4 — E2E Verification *(optional)* | Subagent 4 (conditional) | deciding whether the end-to-end check applies and running it | `reference/phase-4-e2e-verification.md` |
-| 5 — Build Verification *(optional)* | Subagent 5 | the local build | `reference/phase-5-build-verification.md` |
+| 5 — Build Verification *(optional)* | orchestrator | the local build | `reference/phase-5-build-verification.md` |
 | 6 — Close | Subagent 6 | docs sync and archiving the bug | `reference/phase-6-close.md` |
 
 Phase 7 (Commit) is short and stays below.
@@ -186,14 +194,15 @@ the bug stays closed in the backlog, uncommitted.
 **Code review:** ✓ All findings resolved
 [if the viewport check ran:]
 **Viewport check:** ✓ <each configured phone viewport and the desktop viewport: verified, or ⚠ skipped — reason> — <what was checked/caught>
-**Tests:** ✓ <summary> (or N/A — <reason> if skipped)
-**E2E:** ✓ <summary> (or N/A — <reason> if skipped, or ⚠ Partial: <what wasn't covered>)
+**Tests:** ✓ <summary> (or **⚠ Partial:** <what was not run, by the user's decision> if `TESTS: PARTIAL`, or **⇢ Deferred:** to the last bug of the batch (`--defer-tests`, by the user's decision) if `TESTS: DEFERRED`, or N/A — <reason> if skipped)
+**E2E:** ✓ <summary> (or N/A — <reason> if skipped, or ⚠ Partial: <what wasn't covered>, or **⇢ Deferred:** to the last bug of the batch (`--defer-tests`, by the user's decision) if `E2E: DEFERRED`)
 **Build:** ✓ <summary> (or N/A — <reason> if skipped)
 [if UNREVIEWED_PROD_FIXES was recorded:]
 **⚠ Unreviewed production fixes:** <the PROD_CODE_FIXED lines> — fixed while chasing test or build failures; the user chose to proceed without routing them back through the Phase 2R review gate.
 **Docs sync:** ✓ <one-line summary, or "Nothing to sync">
 **Bug:** ✓ Closed — moved to bugs-fixed.md
 **Commit:** ✓ <short hash> (or N/A — not requested)
+**Deviations:** <each gate or phase run another way than the normal one: or a test or build run the user cut short; or "none">
 
 | Phase | Status |
 | ----- | ------ |
@@ -201,8 +210,8 @@ the bug stays closed in the backlog, uncommitted.
 | 2 Fix | ✓ / ✗ |
 | 2R Code review (report path) | ✓ / ✗ |
 | 2R DB review / security review / viewport check (report paths) | ✓ / N/A — <the orchestrator's reason> |
-| 3 Tests | ✓ / N/A — <reason> |
-| 4 E2E | ✓ / N/A — <reason> |
+| 3 Tests | ✓ / N/A — <reason> / Deferred — to the last bug of the batch |
+| 4 E2E | ✓ / N/A — <reason> / Deferred — to the last bug of the batch |
 | 5 Build | ✓ / N/A — <reason> |
 | 6 Docs sync + archive | ✓ / ✗ |
 | 7 Commit | ✓ / N/A — not requested |
@@ -230,7 +239,7 @@ If no commit was requested: nothing was committed. The fix (and its regression t
   through the AskUserQuestion decision point, never worked around by
   skipping straight to a speculative fix.
 - Do not start a phase until the prior phase's subagent returns its
-  expected signal (`TESTS`/`E2E`/`BUILD`: `PASS` or `SKIPPED` for the optional phases). On any `*_BLOCKED`, surface details and wait for user
+  expected signal (`TESTS`/`E2E`/`BUILD`: `PASS` or `SKIPPED` for the optional phases, `TESTS: PARTIAL` when the user chose to skip part of a suite, and `TESTS: DEFERRED` / `E2E: DEFERRED` when `--defer-tests` was passed). On any `*_BLOCKED`, surface details and wait for user
   guidance — never retry automatically.
 - **Missing signal fallback**: a subagent that returns without its
   expected signal is treated as `BLOCKED`; surface its raw response and
@@ -239,6 +248,8 @@ If no commit was requested: nothing was committed. The fix (and its regression t
   for what the subagent actually did (for example `git status`, the backlog
   row, the test file) and tell the user; whether to accept that evidence in
   place of the signal or to re-run the phase is the user's decision.
+- **Long runs belong to the orchestrator.** The test suites (Phase 3), the end-to-end suite when it is long (Phase 4) and the build (Phase 5) are started, watched and stopped by the orchestrator under `reference/long-runs.md`: a progress monitor from the start, chunks with a timeout and a log file, the whole process tree ended on a timeout. A subagent may fix one named failing test; it never owns a run, and its "waiting on background work" message is not a result.
+- **After every subagent hands back, look for what it left running.** The orchestrator lists the processes started during that subagent's run and reports any it did not start itself (PID, parent PID, start time, CPU time, command line); it never ends one without the user's say-so (`reference/long-runs.md`, section 7). A hand-back does not mean its shell has exited.
 - **The reviews are never run inside the fix subagent.** Phase 2R runs each in its own subagent; the orchestrator decides which conditional reviews apply (from its own `git status --porcelain`) and verifies each report file and its checkboxes before accepting a signal (`reference/review-gate.md`, G6).
 - **`code-reviewer` (and the DB/security reviewers when they run) always uses its
   Review workflow, scoped to `CHANGED_FILES`, never the interactive Fix
@@ -257,6 +268,7 @@ If no commit was requested: nothing was committed. The fix (and its regression t
 - **`--skip-branch-setup` (batch mode) only affects Phase 1 Step 1.** No
   other phase changes — Phases 2–6 already operate on "whatever branch is
   checked out". This flag is only ever passed by `bugs-batch-fix`.
+- **`--defer-tests` defers, it never waives.** Only Phases 3 and 4 may be deferred (the whole-suite run and the end-to-end verification: never the regression test of Phases 1 and 2), only because the user asked for the tests at the end of the batch (through a batch skill), never on the last bug of the batch, and never on this skill's own judgment. A deferred bug is not tested: its summary says `Deferred`, never `✓`, and the review gate, the build, the docs sync, the archive and the commits still run for it.
 - **Auto Mode never overrides a required confirmation** — Phase 0's bug
   selection, the cannot-reproduce decision point, the
   `PROD_CODE_FIXED` choice, the E2E credential-source question, and any post-`*_BLOCKED` guidance prompt all still stop and wait for a real
