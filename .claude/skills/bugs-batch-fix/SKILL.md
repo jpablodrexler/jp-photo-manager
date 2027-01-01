@@ -106,6 +106,13 @@ recorded "Requested bugs" list overlaps substantially with the new one.
   report (never stash/discard). Then pick the candidate branch name: one
   the user supplied (normalized to `fix/<name>` the way `gitflow`
   normalizes), or the default `fix/bug-batch-<YYYY-MM-DD>`.
+
+  The date in the default name is always today's. **Never move it forward or
+  back to get a free name**: when today's default is taken (a local branch, a
+  remote branch, or a past PR whose branch was since deleted), the candidate is
+  the first free `fix/bug-batch-<YYYY-MM-DD>-2`, `-3`, and so on. Say which
+  name was taken when confirming the candidate.
+
   Check whether it already exists locally or on the remote
   (`git rev-parse --verify --quiet <name>`; `git ls-remote --heads origin
   <name>`).
