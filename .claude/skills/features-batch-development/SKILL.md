@@ -147,6 +147,12 @@ the newly requested list from Step 1.
   already normalizes an explicit branch name), or, if none was given, the
   default `feature/batch-<YYYY-MM-DD>`.
 
+  The date in the default name is always today's. **Never move it forward or
+  back to get a free name**: when today's default is taken (a local branch, a
+  remote branch, or a past PR whose branch was since deleted), the candidate is
+  the first free `feature/batch-<YYYY-MM-DD>-2`, `-3`, and so on. Say which
+  name was taken when confirming the candidate.
+
   Check whether that candidate already exists, locally or on the remote
   (`git rev-parse --verify --quiet <name>`; `git ls-remote --heads origin
   <name>`) — since this is a non-resume run (Step 2 already ruled that out
