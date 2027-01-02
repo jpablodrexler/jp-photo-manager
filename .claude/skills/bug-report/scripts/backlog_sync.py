@@ -17,6 +17,7 @@ What is not a table row (legends, dependencies, the recommended order) stays in 
 import argparse
 import hashlib
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -47,6 +48,16 @@ CODE_RE = re.compile(r"(^(?:```|~~~).*?^(?:```|~~~)[^\n]*$|``[^\n]*?``|`[^`\n]*`
 
 class SyncError(Exception):
     pass
+
+
+# Where a relative link of the backlog points to on GitHub; set by use_links before anything is written.
+LINKS = {"repo": "", "branch": "HEAD", "backlog": "docs/backlog"}
+LINK_RE = re.compile(r"\[([^\]\n]*)\]\((?![A-Za-z][\w+.-]*:|#|/)([^)\s]+)\)")
+
+
+def use_links(repo, cfg):
+    LINKS.update(repo=repo, branch=cfg["git"]["integration_branch"],
+                 backlog=bk.norm_path(cfg["paths"]["backlog_dir"]).strip("/"))
 
 
 # --- GitHub ------------------------------------------------------------------
@@ -127,6 +138,35 @@ def guard(text):
 
 def unguard(text):
     return text.replace(GUARD, "")
+
+
+def link_out(text, own):
+    """Rewrite the relative links, which lead nowhere from an issue page. A link to the item's own details file
+    becomes plain text (the text is below); one to another item searches its issue; any other goes to the file
+    in the repository. Each keeps the original, so that link_in restores it."""
+    def swap(m):
+        label, target = m.group(1), m.group(2)
+        if target == own and re.fullmatch(r"[\w.-]+", label):
+            return f"{label}<!--bk-link:{target}-->"
+        path = target.split("#")[0]
+        other = re.match(r"^(?:features/0*(\d+)-|bugs/(BUG-\d+))", path)
+        if other:
+            name = f"Feature+{other.group(1)}" if other.group(1) else other.group(2)
+            url = f"https://github.com/{LINKS['repo']}/issues?q=in%3Atitle+%22{name}%3A%22"
+        else:
+            full = posixpath.normpath(posixpath.join(LINKS["backlog"], path))
+            url = f"https://github.com/{LINKS['repo']}/blob/{LINKS['branch']}/{full}"
+        return f"[{label}]({url}#bk:{target})"
+
+    parts = CODE_RE.split(text)
+    for i in range(0, len(parts), 2):
+        parts[i] = LINK_RE.sub(swap, parts[i])
+    return "".join(parts)
+
+
+def link_in(text):
+    text = re.sub(r"([\w.-]+)<!--bk-link:([^>\s]+)-->", r"[\1](\2)", text)
+    return re.sub(r"\]\(https://github\.com/[^)\s]*?#bk:([^)\s]+)\)", r"](\1)", text)
 
 
 def raw_cells(line):
@@ -250,10 +290,11 @@ def state_of(item):
 
 def render(kind, ident, item):
     """(title, body, state, state_reason) of the issue of an item."""
+    own = f"{DIRS[kind]}/{item['file']}" if item["file"] else ""
     fields = [("Table", item["table"]), ("File", item["file"])] + list(item["row"].items())
     body = (f"<!-- backlog-kit:item {kind} {ident} -->\n| Field | Value |\n| --- | --- |\n"
-            + "".join(f"| {k} | {guard(v)} |\n" for k, v in fields)
-            + f"{FIELDS_END}\n\n" + guard(item["text"]) + "\n")
+            + "".join(f"| {k} | {guard(link_out(v, own))} |\n" for k, v in fields)
+            + f"{FIELDS_END}\n\n" + guard(link_out(item["text"], own)) + "\n")
     if len(body) > BODY_LIMIT:
         raise SyncError(f"{kind} {ident}: its text is longer than a GitHub issue allows ({len(body)} > {BODY_LIMIT})")
     return (guard(title_of(kind, ident, item)), body) + state_of(item)
@@ -262,7 +303,7 @@ def render(kind, ident, item):
 def parse_body(body):
     """The item an issue body describes, as read_items returns it."""
     body = body.replace("\r\n", "\n")
-    head, sep, text = body.partition(FIELDS_END)
+    head, sep, text = link_in(body).partition(FIELDS_END)
     if not sep:
         raise SyncError("the end of the fields table is missing")
     fields = {}
@@ -417,6 +458,7 @@ def push(root, cfg, dry_run=False, delay=1.0):
         out["notes"].append("rows removed locally, their issues were left as they are: " + ", ".join(gone))
     if changed:
         repo = repo_name(root, cfg)
+        use_links(repo, cfg)
         for key, item in changed.items():
             render(*key, item)                                          # fail before the first write
         remote, _ = list_issues(repo)
@@ -470,6 +512,8 @@ def migrate(root, cfg, dry_run=False, delay=8.0):
     backlog = paths.backlog
     if not (backlog / "features-planned.md").is_file() and not (backlog / "bugs-open.md").is_file():
         raise SyncError(f"no backlog in {backlog}")
+    repo = repo_name(root, cfg)
+    use_links(repo, cfg)
     dated = 0 if dry_run else add_dates(Path(root), backlog)
     items = read_items(backlog)
     for key, item in items.items():
@@ -483,14 +527,14 @@ def migrate(root, cfg, dry_run=False, delay=8.0):
     out = {"items": counts, "dates_added": dated, "files_without_a_row": orphans, "created": 0, "updated": 0, "unchanged": 0}
     if dry_run:
         return out
-    repo = repo_name(root, cfg)
     ensure_labels(repo)
     remote, notes = list_issues(repo)
     out["notes"] = notes
     order = sorted(items, key=lambda k: (k[0] != "feature", bk.id_number(base_id(k[1])), k[1]))
     for n, key in enumerate(order, 1):
         item, there = items[key], remote.get(key)
-        if there and digest(parse_body(there["body"])) == digest(item) and there["state"] == state_of(item)[0]:
+        wanted = render(*key, item)                     # the body itself: an older rendering is rewritten
+        if there and there["body"].replace("\r\n", "\n") == wanted[1] and there["state"] == wanted[2]:
             out["unchanged"] += 1
             continue
         issue = write_issue(repo, there["number"] if there else None, *key, item, delay)
