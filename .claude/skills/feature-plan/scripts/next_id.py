@@ -86,6 +86,11 @@ def main():
 
     all_numbers = nums_p + nums_i + nums_f
     next_number = (max(all_numbers) + 1) if all_numbers else 1
+    if bk.load_config(root)["backlog"]["storage"] == "github":        # GitHub gives the number, at `push`
+        texts = [p.name for p in (backlog / "features").glob("*.md")] if (backlog / "features").is_dir() else []
+        texts += [f"| {c} |" for f in (planned, implemented) if f.is_file()
+                  for c in re.findall(r"(?m)^\|\s*(new\d*)\b", f.read_text(encoding="utf-8"))]
+        next_number = bk.placeholder(texts)
 
     result = {"next_number": next_number}
 

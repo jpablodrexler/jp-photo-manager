@@ -14,8 +14,14 @@ storage = "github"   # "files" (the default) | "github"
 With `github`, **the GitHub issues are the only source**: one per feature (label `feature`) and one per bug (label `bug`). The backlog files (`features-*.md`, `bugs-*.md`, `features/`, `bugs/`) are generated from them, ignored by git and never committed. The sync script is `backlog_sync.py`, in this skill's `scripts/` folder:
 
 1. **Before reading the backlog**, once at the start of the run: `python3 <skill-dir>/scripts/backlog_sync.py pull <repo-root>`. Always pull: files left from an earlier run may be stale. Never create skeleton files.
-2. **Work on the files** as the skill says, with the differences below. Ids (`BUG-NNN`, feature numbers) are the backlog's own, not issue numbers.
+2. **Work on the files** as the skill says, with the differences below.
 3. **After each step that writes the backlog** (a row added, a status change, an archive): `python3 <skill-dir>/scripts/backlog_sync.py push <repo-root>`. A new item becomes a new issue; an archived one closes its issue. A push changes GitHub at once: where the skill asks for confirmation before writing, that confirmation covers the push.
+
+## The id is the issue number
+
+A feature's id is its issue's number (`390`), a bug's is `BUG-<issue number>`. There is no `max + 1`: a new item is written with the placeholder `new` (`BUG-new`; `next_id.py` returns it, and `new2`... for more than one), in its row, its file name (`features/new-<name>.md`, `bugs/BUG-new.md`), its H1 and any `Depends on`. **Push right away**: it creates the issue, replaces the placeholder everywhere and returns the ids in `"ids"`. Use the returned id from then on (branch names, messages, documents), never the placeholder.
+
+A migrated item keeps its old id in the `Previous id` column, which is not edited. Commits, specs and documents written before the move use that id.
 
 ## Dependencies, order and notes belong to the item
 

@@ -237,6 +237,15 @@ def score_bug(severity, environment, in_progress, in_order, schema):
     return s
 
 
+def placeholder(texts, prefix=""):
+    """The id of a new item in a backlog kept in GitHub: `new`, or `new2`... when rows are waiting for a push."""
+    used = {m for text in texts for m in re.findall(r"(?<![\w-])%snew(\d*)(?=[-.\s|\]()]|$)" % prefix, text)}
+    n = 1
+    while ("" if n == 1 else str(n)) in used:
+        n += 1
+    return f"{prefix}new{'' if n == 1 else n}"
+
+
 def id_number(identifier):
     """Numeric tail of `BUG-007` / `7` for ordering (so BUG-1000 sorts after BUG-999)."""
     tail = str(identifier).rsplit("-", 1)[-1]
