@@ -19,6 +19,8 @@ metadata:
   author: Juan Pablo Drexler
 ---
 
+**Backlog storage.** If `.backlog-kit.toml` sets `[backlog] storage = "github"`, follow `reference/backlog-storage.md`: pull the issues before reading the backlog and push after writing it. Otherwise skip this.
+
 Orchestrate one bug fix from selection to close, using dedicated subagents
 per phase. This is a leaner cousin of `feature-development`: no SDD
 artifacts, no `openspec-*`, no `spec-compliance-check` — but the same

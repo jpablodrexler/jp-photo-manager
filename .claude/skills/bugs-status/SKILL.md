@@ -8,6 +8,8 @@ metadata:
   author: Juan Pablo Drexler
 ---
 
+**Backlog storage.** If `.backlog-kit.toml` sets `[backlog] storage = "github"`, follow `reference/backlog-storage.md`: pull the issues before reading the backlog and push after writing it. Otherwise skip this.
+
 Report bug-tracking progress by counting rows in
 `<backlog>/bugs-open.md` (open) and
 `<backlog>/bugs-fixed.md` (fixed). Read-only — this

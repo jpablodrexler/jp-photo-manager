@@ -2,3 +2,7 @@
 # The product lives in JPPhotoManagerWeb/, so that is where the backlog, the decisions and the reference docs are.
 [paths]
 backlog_dir = "JPPhotoManagerWeb/docs/backlog"
+
+[backlog]
+# Features and bugs are GitHub issues; see .claude/skills/features-next/reference/backlog-storage.md.
+storage = "github"

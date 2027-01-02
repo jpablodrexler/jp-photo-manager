@@ -35,6 +35,11 @@ DEFAULTS = {
     "paths": {
         "backlog_dir": "docs/backlog",
     },
+    # Where the backlog lives: "files" (committed markdown) or "github" (issues; the files are a working copy).
+    "backlog": {
+        "storage": "files",
+        "repo": "",                      # "owner/name"; empty = the origin remote
+    },
     # The two long-lived branches. Equal values mean trunk-based development (one branch, one PR per release).
     "git": {
         "integration_branch": "develop",

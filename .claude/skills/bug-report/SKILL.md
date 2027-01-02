@@ -18,6 +18,8 @@ metadata:
   author: Juan Pablo Drexler
 ---
 
+**Backlog storage.** If `.backlog-kit.toml` sets `[backlog] storage = "github"`, follow `reference/backlog-storage.md`: pull the issues before reading the backlog and push after writing it. Otherwise skip this.
+
 Add a new bug row to `<backlog>/bugs-open.md` and create its details
 file `<backlog>/bugs/BUG-NNN.md`, drafted from the user's report and
 confirmed before writing. This is the bug family's analogue of

@@ -6,6 +6,8 @@ metadata:
   author: Juan Pablo Drexler
 ---
 
+**Backlog storage.** If `.backlog-kit.toml` sets `[backlog] storage = "github"`, follow `reference/backlog-storage.md`: pull the issues before reading the backlog and push after writing it. Otherwise skip this.
+
 Close one or more bugs: move the table row from
 `<backlog>/bugs-open.md` to
 `<backlog>/bugs-fixed.md` (for a real fix), or update

@@ -17,6 +17,8 @@ metadata:
   author: Juan Pablo Drexler
 ---
 
+**Backlog storage.** If `.backlog-kit.toml` sets `[backlog] storage = "github"`, follow `reference/backlog-storage.md`: pull the issues before reading the backlog and push after writing it. Otherwise skip this.
+
 Record a cycle: plan it from the forecast, close it against what was delivered, and let the closed cycles calibrate the next forecast.
 
 `<backlog>` is `docs/backlog` unless `.backlog-kit.toml` sets `[paths] backlog_dir`. Cycle files go in `<backlog>/cycles/<start date>.md` and are meant to be committed: they are the history the calibration reads. They are not a second progress log: what was delivered is read from the archived features, the same dates `backlog-report` uses, so it covers features done inside a batch run and outside one. A batch report (`<reports>/feature-batch/`) stays what it is, a local log to resume a cut run; the only thing `close` takes from it is the reason a feature was blocked.

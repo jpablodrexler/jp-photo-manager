@@ -77,6 +77,12 @@ def ok(root, *args):
     return _run(root, *args).returncode == 0
 
 
+def origin_url(root):
+    """The URL of the origin remote, "" without one. One fixed command: nothing is taken from the caller."""
+    return subprocess.run(["git", "-C", str(root), "config", "--get", "remote.origin.url"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+
+
 def changed_files(root):
     """Every path with working-tree or index changes, untracked files included.
 

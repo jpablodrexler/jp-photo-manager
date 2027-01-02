@@ -6,6 +6,8 @@ metadata:
   author: Juan Pablo Drexler
 ---
 
+**Backlog storage.** If `.backlog-kit.toml` sets `[backlog] storage = "github"`, follow `reference/backlog-storage.md`: pull the issues before reading the backlog and push after writing it. Otherwise skip this.
+
 Recommend the next bug to fix and return the confirmed Bug ID to the
 caller. Mirrors `features-next`: score, present, confirm via a mandatory
 `AskUserQuestion`, return an ID line.

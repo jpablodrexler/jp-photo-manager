@@ -17,6 +17,8 @@ metadata:
   author: Juan Pablo Drexler
 ---
 
+**Backlog storage.** If `.backlog-kit.toml` sets `[backlog] storage = "github"`, follow `reference/backlog-storage.md`: pull the issues before reading the backlog and push after writing it. Otherwise skip this.
+
 Forecast what the backlog can still deliver and by when, from `<backlog>/features-planned.md` and the history of `<backlog>/features-implemented.md`. Read-only: it prints a forecast and never edits a file.
 
 `<backlog>` is `docs/backlog` unless `.backlog-kit.toml` sets `[paths] backlog_dir`.
