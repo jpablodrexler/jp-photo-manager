@@ -45,7 +45,7 @@ Where the [backlog-kit](https://github.com/jpablodrexler/backlog-kit) skills rea
 
 | Path | What it holds | Checked against |
 | ---- | ------------- | --------------- |
-| `docs/backlog/` | the backlog lives in [GitHub issues](https://github.com/jpablodrexler/jp-photo-manager/issues), labelled `feature` and `bug` (`[backlog] storage = "github"`). `features-*.md`, `bugs-*.md`, `features/` and `bugs/` here are an ignored working copy: run `backlog_sync.py pull` before reading them and `push` after writing (in the `scripts/` folder of any backlog skill). Committed: `templates/` (legends, dependencies, recommended order) and `definition-of-done.md`, the checklist every feature meets | — |
+| `docs/backlog/` | the backlog lives in [GitHub issues](https://github.com/jpablodrexler/jp-photo-manager/issues), labelled `feature` and `bug` (`[backlog] storage = "github"`). `features-*.md`, `bugs-*.md`, `features/` and `bugs/` here are an ignored working copy: run `backlog_sync.py pull` before reading them and `push` after writing (in the `scripts/` folder of any backlog skill). Dependencies and order are sections of each issue. Committed: `definition-of-done.md`, the checklist every feature meets, and `estimation-anchors.md` | — |
 | `docs/decisions/` | architecture decision records, numbered and append-only | — |
 | `docs/explorations/` | notes of ideas still being explored (created when the first one is written) | — |
 | `docs/reports/` | dated reports of the reviewers and the batch runs (gitignored, except the metrics snapshots) | — |
