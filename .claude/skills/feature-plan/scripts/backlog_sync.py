@@ -62,23 +62,52 @@ LINK_RE = re.compile(r"\[([^\]\n]*)\]\((?![A-Za-z][\w+.-]*:|#|/)([^)\s]+)\)")
 
 
 def dependencies(text):
-    """{feature number: [(words, other number or None)]} from the `Dependencies` part of features-planned.md:
-    the `**Feature A → Feature B**` lines (A needs B) and the notes of the recommended order that name another one."""
+    """{feature number: [(words, other number or None)]} from the dependency notes of a features file:
+    `**Feature A → Feature B**` (A needs B; several may follow the arrow) with the paragraph under it,
+    `7 (name) → 9 (name)` (9 comes after 7), and the notes of the recommended order that name another feature."""
     found, strength, in_order = {}, "", False
-    for line in text.split("\n"):
+    lines = text.split("\n")
+
+    def add(ident, words, other):
+        if (words, other) not in found.setdefault(ident, []):
+            found[ident].append((words, other))
+
+    def why(i):
+        para = []
+        for line in lines[i + 1:]:
+            if line.startswith(("#", "**Feature", "|")) or (para and not line.strip()):
+                break
+            if line.strip():
+                para.append(line.strip())
+        return " ".join(para)
+
+    for i, line in enumerate(lines):
         if line.startswith("#"):
             head = line.lower()
             strength = "hard" if "hard implementation" in head else "soft" if "soft implementation" in head else ""
             in_order = "implementation order" in head
             continue
-        pair = strength and bk.DEPENDENCY_RE.search(line)
+        pair = re.match(r"^\*\*Features? (\d+)\s*(?:→|->)\s*([^*]+)\*\*", line)
         if pair:
-            needs, needed = pair.group(1), pair.group(2)
-            found.setdefault(needs, []).append((f"Depends on ({strength})", needed))
-            found.setdefault(needed, []).append((f"Needed by ({strength})", needs))
+            needs, after = pair.group(1), pair.group(2)
+            kind = "soft" if "(soft)" in after or strength == "soft" else strength
+            kind = f" ({kind})" if kind else ""
+            reason = why(i)
+            others = re.findall(r"\d+", after) if re.match(r"Features? \d", after) else []
+            for n, needed in enumerate(others):
+                add(needs, f"Depends on{kind}", needed)
+                add(needed, f"Needed by{kind}", needs)
+                if reason and n == len(others) - 1:
+                    add(needs, reason, None)
+            continue
+        chain = re.match(r"^\s*(?:[-*]\s+)?(\d+) \([^)]*\)\s*(?:→|->)\s*(.+)$", line)
+        if chain:
+            for later in re.findall(r"(\d+) \(", chain.group(2)):
+                add(later, "Depends on", chain.group(1))
+                add(chain.group(1), "Needed by", later)
         note = in_order and re.match(r"^\s*(?:[-*]|\d+\.)\s+`[^`]+` \(#(\d+)\)\s*[—–-]\s*(.+)$", line)
         if note and re.search(r"#\d+", note.group(2)):
-            found.setdefault(note.group(1), []).append((f"Implementation order: {note.group(2)}", None))
+            add(note.group(1), f"Implementation order: {note.group(2)}", None)
     return found
 
 
@@ -105,12 +134,16 @@ def use_links(repo, cfg, root):
     LINKS.update(repo=repo, branch=cfg["git"]["integration_branch"], numbers={},
                  backlog=bk.norm_path(cfg["paths"]["backlog_dir"]).strip("/"), deps={}, names={})
     backlog = bk.Paths(root, cfg).backlog
-    for name, kind, read in (("features-planned.md", "feature", dependencies), ("bugs-open.md", "bug", bug_dependencies)):
+    for name, kind, read in (("features-planned.md", "feature", dependencies),
+                             ("features-implemented.md", "feature", dependencies),
+                             ("bugs-open.md", "bug", bug_dependencies)):
         path = backlog / name
         if not path.is_file():
             path = backlog / TEMPLATES / name
         if path.is_file():
-            LINKS["deps"].update({(kind, i): v for i, v in read(path.read_text(encoding="utf-8")).items()})
+            for ident, entries in read(path.read_text(encoding="utf-8")).items():
+                have = LINKS["deps"].setdefault((kind, ident), [])
+                have.extend(e for e in entries if e not in have)
     for name in ("features-planned.md", "features-implemented.md"):
         if (backlog / name).is_file():
             parts = split_table((backlog / name).read_text(encoding="utf-8"), "## Feature List")
@@ -135,6 +168,84 @@ def deps_block(kind, ident):
     if not lines:
         return ""
     return "<!-- backlog-kit:deps -->\n## Dependencies\n\n" + "\n".join(lines) + "\n<!-- backlog-kit:deps-end -->\n\n"
+
+
+def gh(args, payload=None, tries=8):
+    """`gh api <args>`, parsed. A rate limit is waited out; any other failure raises."""
+    cmd = ["gh", "api", *args] + (["--input", "-"] if payload is not None else [])
+    wait = 60
+    for attempt in range(tries):
+        p = subprocess.run(cmd, input=json.dumps(payload) if payload is not None else None,
+                           capture_output=True, text=True, encoding="utf-8")
+        if p.returncode == 0:
+            return json.loads(p.stdout) if p.stdout.strip() else None
+        msg = (p.stderr + p.stdout).lower()
+        if ("rate limit" in msg or "submitted too quickly" in msg) and attempt < tries - 1:
+            print(f"rate limited, waiting {wait}s", file=sys.stderr, flush=True)
+            time.sleep(wait)
+            wait = min(wait * 2, 900)
+            continue
+        raise SyncError(f"gh api {' '.join(args)} failed: {p.stderr.strip() or p.stdout.strip()}")
+
+
+def repo_name(root, cfg):
+    name = cfg["backlog"]["repo"]
+    if not name:
+        url = gitread.origin_url(root)
+        m = re.search(r"([^/:]+/[^/]+?)(?:\.git)?/?$", url)
+        if not m:
+            raise SyncError('no repository: set [backlog] repo = "owner/name" in .backlog-kit.toml')
+        name = m.group(1)
+    return name
+
+
+def list_issues(repo):
+    """{(kind, id): issue} for the backlog's issues, plus notes about the ones that were left out."""
+    found, notes, seen = {}, [], set()
+    for label in ("feature", "bug"):
+        page = 1
+        while True:
+            batch = gh([f"repos/{repo}/issues?state=all&labels={label}&per_page=100&page={page}"])
+            for issue in batch:
+                if "pull_request" in issue or issue["number"] in seen:
+                    continue
+                seen.add(issue["number"])
+                body = (issue.get("body") or "").replace("\r\n", "\n")
+                m = MARKER_RE.match(body)
+                if not m:
+                    if issue["state"] == "open":
+                        notes.append(f"#{issue['number']} has the label `{label}` but is not a backlog item "
+                                     "(bring it in with backlog-import)")
+                    continue
+                # Anyone can open an issue on a public repository; its text would become a build spec.
+                if issue.get("author_association") not in TRUSTED:
+                    notes.append(f"#{issue['number']} ignored: its author is not an owner, member or collaborator")
+                    continue
+                key = (m.group(1), m.group(2))
+                if key in found:
+                    notes.append(f"#{issue['number']} repeats {key[0]} {key[1]} of #{found[key]['number']}: ignored")
+                    if issue["number"] > found[key]["number"]:
+                        continue
+                found[key] = issue
+            if len(batch) < 100:
+                break
+            page += 1
+    return found, notes
+
+
+# --- text --------------------------------------------------------------------
+
+def guard(text):
+    """Stop `@name` from notifying a stranger and `#12` from linking an unrelated issue or PR."""
+    parts = CODE_RE.split(text)
+    for i in range(0, len(parts), 2):                                   # odd parts are code
+        parts[i] = re.sub(r"(?<![\w/.])@(?=[A-Za-z0-9])", "@" + GUARD, parts[i])
+        parts[i] = re.sub(r"(?<![\w&/])(?<!PR )#(?=\d)", "#" + GUARD, parts[i])
+    return "".join(parts)
+
+
+def unguard(text):
+    return text.replace(GUARD, "")
 
 
 def link_refs(text, me):
@@ -496,7 +607,7 @@ def push(root, cfg, dry_run=False, delay=1.0):
     if gone:
         out["notes"].append("rows removed locally, their issues were left as they are: " + ", ".join(gone))
     notes_moved = False
-    for name in ("features-planned.md", "bugs-open.md"):
+    for name in ("features-planned.md", "features-implemented.md", "bugs-open.md"):
         path = backlog / name
         parts = split_table(path.read_text(encoding="utf-8"), TABLES[name][0]) if path.is_file() else None
         if parts and hashlib.sha256("\n".join(parts[0] + parts[3]).encode()).hexdigest() != state["files"].get(name):
